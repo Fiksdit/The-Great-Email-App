@@ -1,5 +1,5 @@
 # The Great Email App — Master Roadmap
-**Created:** 2026-04-29 | **Updated:** 2026-11-21
+**Created:** 2026-04-29 | **Updated:** 2026-11-29
 **Stack:** WPF + .NET 8 (C#) + MailKit + SQLite + Firebase
 **Owner:** James Reed (coolman0804@outlook.com)
 **Vision:** A clean, fast, native-Windows IMAP email client with Outlook's familiar ribbon UX, dark/light theming, and Firebase-backed settings sync across multiple PCs.
@@ -60,9 +60,9 @@ Core email workflow that makes the app actually usable.
 
 | ID | Feature | Status | Notes |
 |----|---------|--------|-------|
-| P1-1 | Compose window (new email, reply, reply all, forward) | 📋 PLANNED | |
-| P1-2 | Attachment handling (download, preview, attach to outgoing) | 📋 PLANNED | |
-| P1-3 | Mark read/unread, flag, archive, delete | 📋 PLANNED | |
+| P1-1 | Compose window (new email, reply, reply all, forward) | ⚠️ PARTIAL | Send closes cleanly (verified live 2026-11-27); New/Forward focus To; contacts autocomplete (963 seeded from Sent). Remaining: address-book UI. |
+| P1-2 | Attachment handling (download, preview, attach to outgoing) | ⚠️ PARTIAL | Forward now carries the original's attachments (2026-11-27). Remaining: preview. |
+| P1-3 | Mark read/unread, flag, archive, delete | ⚠️ PARTIAL | 2026-11-27: clickable flag toggle, separate Priority mark (rule alerts), all-folders Flagged/Priority views served from a background cache, Clear all. |
 | P1-4 | Move-to-folder | ⚠️ PARTIAL | Right-click → Move to (nested submenus, v0.11.7) works. **Toolbar Move button wired up** (T11, 2026-06-12) — opens the same folder picker via shared `Controls/FolderMoveMenu.cs`, targeting the selected message. Remaining: (b) honor multi-select once P1-12 lands. |
 | P1-4b | Drag-and-drop email → folder | 📋 PLANNED | Drag from MailList row(s) onto a Sidebar folder node to move (Shift+drag = copy, where IMAP supports it). Needs: DragDrop on MailList row, drop-target highlighting on FolderRow, multi-select drag (depends on P1-12), cross-account drag explicitly blocked (IMAP can't atomically move across accounts). |
 | P1-5 | Basic in-folder search (sender / email / subject only — strict) | ⚠️ PARTIAL | v0.12.0 wires up the in-list search box, scoped to current folder, matching sender display name + sender email + subject. Body is **deliberately excluded** to avoid false positives. Case-insensitive contains. See Search Roadmap below for the rest of the journey. |
@@ -256,6 +256,19 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
 
+### Unreleased (next: v0.14.0)
+**What's new**
+- **Priority and Flagged views** for all folders, opening instantly. Rules can mark mail as Priority (with an immediate tray alert), separate from your own "flag for review" flags. Click a flag or priority marker in the list to clear it; Clear all in each view.
+- Forward now includes the original attachments.
+- Marking a message as spam records why the filter missed it, so misses can be fixed.
+
+**Bug fixes**
+- Fixed: Send asked to save a draft instead of closing.
+- Fixed: Forward and Reply buttons in the reading pane sometimes did nothing.
+- Fixed: a network hiccup at startup could force you to sign in again.
+- Fixed: folders created in the app didn't show in Outlook / webmail.
+- Fixed: settings changed while the app was closed didn't sync.
+
 ### v0.13.0 — 2026-11-21
 **What's new**
 - **Learning spam filter** trained on your own spam and filed mail; catches go to their own folder (All Spam › TGEA). Settings → Spam tab; right-click Mark as spam / Not spam (both teach the filter).
@@ -347,6 +360,9 @@ Internal milestone log — feature ships rolled into the master roadmap. The cus
 
 | ID | Feature | Shipped | Notes |
 |----|---------|---------|-------|
+| P1-3 (marks) | Priority vs Flagged marks, all-folders views + cache, priority tray alert | 2026-11-27 (pending release) | `MailMarks`, `MarkedMailCache` (marked-mail.json, 15-min background refresh), `SetMarkBulkAsync`, rule action `Flag` + Value "priority". FIX-2026-11-27-001..004. |
+| P1-1 / P1-2 | Compose fixes: Send closes, To focus, Forward attachments | 2026-11-27 (pending release) | FIX-2026-11-27-005/006. |
+| P1-16 (review) | Spam review log for manual Mark-as-spam | 2026-11-27 (pending release) | `SpamFilterEngine.Explain` + `spam-review.jsonl`. |
 | P1-16 (Phases 2–4) | Spam filter UI + mark/not-spam + config sync | 2026-06-12 (pending release) | Settings → Spam tab; right-click Mark-as-spam/Not-spam (MainViewModel commands + ImapService INBOX resolve); `spam_json` Firestore sync; `RemovedDefaults` ledger so deleted built-in keywords stick. |
 | P1-11 (T7–T9) | Keyboard shortcuts — Del / F5 / Ctrl+R / Ctrl+Shift+M / Ctrl+Enter | 2026-06-12 (pending release) | Single MainWindow.KeyDown (bubbling, Delete focus-guarded) + ComposeWindow Ctrl+Enter. Code-complete, untested. |
 | P1-4 (toolbar) | Ribbon Move button → folder picker | 2026-06-12 (pending release) | Extracted shared `Controls/FolderMoveMenu.cs`; right-click + ribbon now share one builder. |

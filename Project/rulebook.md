@@ -1,6 +1,6 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 3
-**Updated:** 2026-06-13
+**Version:** 1.0 · Revision 4
+**Updated:** 2026-11-29
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
 **Owner:** James Reed (coolman0804@outlook.com)
@@ -272,7 +272,10 @@ passphrase is unrecoverable — the user re-enters IMAP passwords manually.
 
 | # | Priority | Description | Status |
 |---|----------|-------------|--------|
-| _none yet_ | — | — | — |
+| KI-1 | P2 | Two app instances can run at once; both run rules on new INBOX mail (double moves) and keep separate marked-mail caches. | Open — add a single-instance guard (named mutex + bring existing window forward) |
+| KI-2 | P2 | Dovecot (InMotion) server `SEARCH FROM` with a full address (e.g. `marketing@mobilesentrix.com`) returns 0 hits. Likely degrades "Search server for more results". | Open — match envelopes client-side, or search the local part / domain only |
+| KI-3 | P3 | Sent mail split: Outlook saves to `INBOX.Sent`, TGEA to `INBOX.Sent Messages`. | Open — point TGEA's sent folder at `INBOX.Sent` |
+| KI-4 | P3 | `contacts.json` (~300 KB, 963 contacts) rides inside the synced Firestore settings doc (1 MB doc limit). | Watch — move contacts to their own doc before it grows past ~600 KB |
 
 ---
 
@@ -512,3 +515,8 @@ Any deviation from §18 needs an entry in the Decision Log of `roadmap.md` plus 
 | 2026-06-12 | Destructive global keys need a focus guard | A window-level `Delete` shortcut must explicitly bail when an editable control has focus. Relying on the bubbling `KeyDown` order isn't enough — an *empty* TextBox doesn't mark `Delete` handled, so the key reaches the window and would nuke the selected mail while the user is editing the search box. Guard: `if (Keyboard.FocusedElement is TextBox) break;`. Prefer bubbling `KeyDown` (not `PreviewKeyDown`) for global shortcuts so editable controls get first crack at the key. |
 | 2026-06-12 | Sync new config through the whole pipeline | When a new persisted config (spam-filter.json) joins the synced set, it needs four touch-points or it silently won't travel: a field in `SyncSnapshot`, push+pull marshalling in `FirestoreSyncService` (with the field added to the `updateMask`), the store wired into `SyncCoordinator` (subscribe `Saved`, include on push, apply on pull), and the store instantiated *before* the coordinator in `App.OnStartup`. Mirror the `rules_json` path exactly. Legacy docs lacking the field must deserialize to null and be skipped on apply, never overwritten with a default. |
 | 2026-06-12 | Default-merge needs a removal ledger | A load-time "merge missing built-in defaults" step (spam keywords) re-adds anything the user deliberately deleted, because "absent" and "removed" look identical. Track explicit removals in a `RemovedDefaults` list the merge skips; recompute it on save as `BuiltIns ∖ currentList`. Without it, an editor that lets users delete defaults is a lie — they reappear next load. |
+| 2026-11-27 | Synced enums are frozen | Never add a value to an enum that travels through Firestore sync (`RuleAction`, etc.). An older build on another PC can't deserialize the new value and drops or wipes the rule (see FIX-2026-11-21-004). Encode variants in an existing string field instead — e.g. `RuleActionItem.Value = "priority"` on a `Flag` action, `"permanent"` on `Delete` — and expose a `[JsonIgnore]` helper (`IsPriority`). |
+| 2026-11-27 | Per-row async commands | CommunityToolkit `[RelayCommand]` on an async method blocks re-entry while any run is in flight, so clicking a second row's toggle is silently ignored. Per-row toggles need `AllowConcurrentExecutions = true`, update the UI optimistically, serialize the server writes with a `SemaphoreSlim`, and revert on failure. |
+| 2026-11-27 | Don't reuse IsBusy for a view's own loading state | A shared `IsBusy` gets cleared by unrelated work (folder load), so an all-folders search showed "No flagged" while still running. Give long-running views their own loading flag and only show the empty state after that search completes. |
+| 2026-11-27 | Bulk IMAP cleanup | For mass moves use `folder.MoveToAsync(uids, dest)` in chunks of ~500 over one connection; always dry-run to a plan file first and move to Trash (recoverable), never expunge. Don't trust server `SEARCH FROM` for full addresses on Dovecot — fetch envelopes and match client-side. |
+| 2026-11-27 | CRLF files and shell edits | Many source files are CRLF. Multi-line perl/sed substitutions silently fail to match on them — use the Edit tool for anything spanning lines, and verify the diff. |
