@@ -1,6 +1,6 @@
 // FILE: src/GreatEmailApp.Core/Models/Message.cs
-// Created: 2026-04-29 | Revised: 2026-05-15 | Rev: 2
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 3
+// Changed by: Claude Opus 5.5 on behalf of James Reed
 
 namespace GreatEmailApp.Core.Models;
 
@@ -51,6 +51,15 @@ public sealed class Message
 
     public string To { get; set; } = "";
     public string Cc { get; set; } = "";
+
+    /// <summary>
+    /// To recipients as display names (address when a mailbox has no name),
+    /// comma-joined. Display only — the mail list shows it in place of the
+    /// sender for mail the user sent. <see cref="To"/> stays addresses-only
+    /// because rules match on it. Not in the SQLite cache, so cache-painted
+    /// rows have it empty until the IMAP refresh lands.
+    /// </summary>
+    public string ToNames { get; set; } = "";
 
     public List<Attachment> Attachments { get; set; } = new();
 

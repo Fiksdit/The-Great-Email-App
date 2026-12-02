@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-11-27 | Rev: 17
+// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 18
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -466,6 +466,8 @@ public partial class MainViewModel : ObservableObject
         Accounts.Clear();
         Messages.Clear();
         var stored = _accountStore.LoadAll();
+        // Mail-list rows for mail sent from these addresses show "To: …".
+        MessageViewModel.SetOwnAddresses(stored.Select(a => a.EmailAddress));
 
         if (stored.Count == 0)
         {

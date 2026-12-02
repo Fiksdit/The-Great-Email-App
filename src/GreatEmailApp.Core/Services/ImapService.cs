@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-11-27 | Rev: 7
+// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // MailKit-backed IMAP. Single-shot operations: open → do → close. We do NOT
 // hold a long-lived connection in Phase 2 — IDLE / push lands in Phase 5.
@@ -866,6 +866,9 @@ public sealed class ImapService : IImapService
             Priority = s.Keywords?.Any(k => string.Equals(k, MailMarks.PriorityKeyword, StringComparison.OrdinalIgnoreCase)) == true,
             Important = false,
             To = to,
+            // Names for the mail list's "To: …" line on mail the user sent.
+            ToNames = string.Join(", ", env?.To?.Mailboxes?.Select(m =>
+                string.IsNullOrWhiteSpace(m.Name) ? m.Address : m.Name) ?? Array.Empty<string>()),
             Cc = string.Join(", ", env?.Cc?.Mailboxes?.Select(m => m.Address) ?? Array.Empty<string>()),
         };
 

@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/MessageViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-11-27 | Rev: 2
+// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Windows.Media;
@@ -26,6 +26,33 @@ public partial class MessageViewModel : ObservableObject
     public string Group => Model.Group;
     public string To => Model.To;
     public string Cc => Model.Cc;
+
+    // The user's own account addresses, refreshed by MainViewModel.LoadAccounts.
+    // Mail sent from one of these lists the recipients instead of the sender —
+    // otherwise every Sent row just reads "James". Keyed on the sender rather
+    // than the folder so Sent mail in search results and the flagged/priority
+    // views reads the same way.
+    private static HashSet<string> _ownAddresses = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void SetOwnAddresses(IEnumerable<string> addresses) =>
+        _ownAddresses = new HashSet<string>(
+            addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+    public bool IsFromMe => _ownAddresses.Contains((Model.SenderEmail ?? "").Trim());
+
+    /// <summary>Name shown on the mail-list row: "To: …" for mail the user
+    /// sent, the sender otherwise. Falls back to the sender while recipients
+    /// are unknown (cache-painted rows, see <see cref="Message.ToNames"/>).</summary>
+    public string ListName
+    {
+        get
+        {
+            if (!IsFromMe) return Model.Sender;
+            var to = !string.IsNullOrWhiteSpace(Model.ToNames) ? Model.ToNames : Model.To;
+            return string.IsNullOrWhiteSpace(to) ? Model.Sender : "To: " + to;
+        }
+    }
 
     public bool Unread => Model.Unread;
     public bool Flagged => Model.Flagged;

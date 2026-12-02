@@ -1,5 +1,5 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 7
+     Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 8
      Changed by: Claude Opus 5.5 on behalf of James Reed
      Middle pane — message list with grouping, filter pills, search. -->
 <UserControl x:Class="GreatEmailApp.Controls.MailList"
@@ -251,7 +251,8 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Sender}"
+                                                <!-- ListName: "To: …" for mail the user sent, sender otherwise -->
+                                                <TextBlock Grid.Column="0" Text="{Binding ListName}"
                                                            FontWeight="{Binding Unread, Converter={StaticResource BoolWeight}}"
                                                            FontSize="13"
                                                            TextTrimming="CharacterEllipsis">

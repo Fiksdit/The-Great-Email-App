@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Services/MarkedMailCache.cs
-// Created: 2026-11-27 | Revised: 2026-11-27 | Rev: 1
+// Created: 2026-11-27 | Revised: 2026-12-02 | Rev: 2
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Last known Flagged / Priority messages per account, so the sidebar's
@@ -222,7 +222,7 @@ public sealed class MarkedMailCache
         Sender = m.Sender, SenderEmail = m.SenderEmail, Avatar = m.Avatar, Color = m.Color,
         Subject = m.Subject, Preview = m.Preview, Time = m.Time, FullTime = m.FullTime,
         SentAt = m.SentAt, Unread = m.Unread, Flagged = m.Flagged, Priority = m.Priority,
-        Important = m.Important, To = m.To, Cc = m.Cc,
+        Important = m.Important, To = m.To, Cc = m.Cc, ToNames = m.ToNames,
         Attachments = m.Attachments.ToList(),
         BodyHtml = m.BodyHtml, BodyPlain = m.BodyPlain,
     };
