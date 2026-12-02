@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/Services/TrayNotifier.cs
-// Created: 2026-04-30 | Revised: 2026-11-27 | Rev: 6
+// Created: 2026-04-30 | Revised: 2026-12-02 | Rev: 7
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Wraps an H.NotifyIcon.Wpf TaskbarIcon (purpose-built WPF tray library;
@@ -214,7 +214,9 @@ public sealed class TrayNotifier : IDisposable
     // Window activation
     // --------------------------------------------------------------------- //
 
-    private static void BringMainWindowToFront()
+    // internal (was private) so SingleInstanceGuard can reuse it when a second
+    // launch asks the running instance to come forward (KI-1).
+    internal static void BringMainWindowToFront()
     {
         var w = Application.Current?.MainWindow;
         if (w is null) return;

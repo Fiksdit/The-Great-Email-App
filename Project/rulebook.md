@@ -272,7 +272,7 @@ passphrase is unrecoverable — the user re-enters IMAP passwords manually.
 
 | # | Priority | Description | Status |
 |---|----------|-------------|--------|
-| KI-1 | P2 | Two app instances can run at once; both run rules on new INBOX mail (double moves) and keep separate marked-mail caches. | Open — add a single-instance guard (named mutex + bring existing window forward) |
+| KI-1 | P2 | Two app instances can run at once; both run rules on new INBOX mail (double moves) and keep separate marked-mail caches. | ✅ Fixed 2026-12-02 — `SingleInstanceGuard` (FIX-2026-12-02-001) |
 | KI-2 | P2 | Dovecot (InMotion) server `SEARCH FROM` with a full address (e.g. `marketing@mobilesentrix.com`) returns 0 hits. Likely degrades "Search server for more results". | Open — match envelopes client-side, or search the local part / domain only |
 | KI-3 | P3 | Sent mail split: Outlook saves to `INBOX.Sent`, TGEA to `INBOX.Sent Messages`. | Open — point TGEA's sent folder at `INBOX.Sent` |
 | KI-4 | P3 | `contacts.json` (~300 KB, 963 contacts) rides inside the synced Firestore settings doc (1 MB doc limit). | Watch — move contacts to their own doc before it grows past ~600 KB |

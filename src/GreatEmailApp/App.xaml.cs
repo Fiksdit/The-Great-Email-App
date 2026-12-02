@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 14
+// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 15
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.IO;
@@ -52,6 +52,7 @@ public partial class App : Application
     public static INewMailPoller MailPoller { get; private set; } = null!;
     public static IMessageCache MessageCache { get; private set; } = null!;
     private static TrayNotifier? _tray;
+    private static SingleInstanceGuard? _instanceGuard;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -63,6 +64,28 @@ public partial class App : Application
         // class of GPU-driver-dependent bugs across our target install base.
         System.Windows.Media.RenderOptions.ProcessRenderMode =
             System.Windows.Interop.RenderMode.SoftwareOnly;
+
+        // Single-instance guard (KI-1). A second process would share the state
+        // dir and run rules on the same new mail (double moves). If another
+        // instance (installed release OR dev build) already runs, ask it to
+        // come forward and leave before any service below starts.
+        _instanceGuard = new SingleInstanceGuard();
+        if (!_instanceGuard.IsFirstInstance)
+        {
+            _instanceGuard.SignalFirstInstance();
+            _instanceGuard.Dispose();
+            // NOTE: not Shutdown() — StartupUri still builds MainWindow after
+            // OnStartup returns, and its VM crashes on the unset services
+            // (NullReferenceException in MainViewModel.LoadAccounts). Nothing
+            // has started yet, so a hard exit loses no state.
+            Environment.Exit(0);
+        }
+        // The signal arrives on a thread-pool thread; Application.MainWindow
+        // may only be read on the UI thread, so marshal before touching it.
+        var dispatcher = Dispatcher;
+        _instanceGuard.ListenForActivation(() =>
+            dispatcher.BeginInvoke(new Action(TrayNotifier.BringMainWindowToFront)));
+        Exit += (_, _) => _instanceGuard?.Dispose();
 
         base.OnStartup(e);
 

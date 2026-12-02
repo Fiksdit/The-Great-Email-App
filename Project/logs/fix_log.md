@@ -4,6 +4,44 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-02-001 — Two app instances ran at once (double rule moves, split marked-mail caches) — KI-1
+
+**Area:** App startup · new `Services/SingleInstanceGuard.cs`
+**Status:** ✅ Fixed
+**Priority:** P2
+
+**Symptom**
+- Launching the app again while it was open (taskbar click, a second shortcut, or the installed release next to the dev build) started a second process on the same `%LOCALAPPDATA%\GreatEmailApp\` state dir. Both ran rules on new INBOX mail, so messages were moved twice, and each kept its own marked-mail cache. On 2026-11-21 the second copy came up signed out with no accounts.
+
+**Replicate**
+1. Start the app.
+2. Start `GreatEmailApp.exe` again → a second window and process appear.
+
+**Root cause**
+- Nothing stopped a second launch.
+
+**Tried**
+- First version called `Shutdown(); return;` in `OnStartup` for the second instance. It crashed (0xE0434352): `StartupUri` still builds `MainWindow` after `OnStartup` returns, and `MainViewModel.LoadAccounts` hit the unset services (NullReferenceException).
+
+**Fix**
+- `SingleInstanceGuard`: the first process owns the named mutex `Local\GreatEmailApp.SingleInstance` for its lifetime and waits on the named event `Local\GreatEmailApp.Activate`. A later launch calls `AllowSetForegroundWindow(ASFW_ANY)`, sets the event and exits with `Environment.Exit(0)` before any service starts.
+- The first instance marshals to the UI thread and calls `TrayNotifier.BringMainWindowToFront` (now internal), which un-minimises and activates the window.
+- The names don't depend on the exe path, so the installed release and the Debug build block each other. They share a state dir.
+- Verified: second launch exits with code 0 and leaves one process. With the window minimised, a second launch restores it and makes it the foreground window. No new .NET Runtime crash events.
+
+**Files changed**
+- `src/GreatEmailApp/Services/SingleInstanceGuard.cs` (new, Rev 1)
+- `src/GreatEmailApp/App.xaml.cs` (Rev 15)
+- `src/GreatEmailApp/Services/TrayNotifier.cs` (Rev 7)
+
+**Rulebook**
+- §8 KI-1 closed. With `StartupUri`, leaving from `OnStartup` needs `Environment.Exit`, not `Shutdown()`.
+
+**Session:** 2026-12-02
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-11-27-006 — Reading-pane Forward/Reply did nothing; Forward dropped attachments; added attachments invisible
 
 **Area:** UI / ReadingPane, ComposeWindow · Core / ImapService.SaveAttachmentsAsync (new)
