@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilter.cs
-// Created: 2026-05-15 | Revised: 2026-11-21 | Rev: 2
+// Created: 2026-05-15 | Revised: 2026-12-02 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Keyword + heuristic spam classifier. Scoring is intentionally simple — we
@@ -37,6 +37,7 @@ public sealed class SpamFilter : ISpamFilter
     private const int NumericLocalPartBonus   = 20;
     private const int LookAlikeDecisive       = 70;  // ≥2 look-alike words → Spam at default threshold
     private const int LookAlikeSingle         = 40;
+    private const int BrandImpersonation      = 80;  // decisive at the default threshold
 
     public SpamVerdict Classify(Message message, SpamFilterConfig config)
     {
@@ -134,6 +135,17 @@ public sealed class SpamFilter : ISpamFilter
             reasons.Add("A word uses look-alike letters (I for l)");
         }
 
+        // 4f. Brand impersonation — the display name claims a well-known
+        // brand ("DocuSign", "SSA Document Services", "U.S. Postal") but the
+        // address isn't one of that brand's domains. The owner's most common
+        // phishing (FIX-2026-12-02-002); in the mail cache every real brand
+        // sender used its own domain. Decisive on its own.
+        if (ImpersonatedBrand(message) is { } brand)
+        {
+            score += BrandImpersonation;
+            reasons.Add($"Sender name claims {brand}, but the address is at {SenderDomain(senderEmail)}");
+        }
+
         // 5. Clamp + decide.
         if (score < 0) score = 0;
         if (score > 100) score = 100;
@@ -152,6 +164,68 @@ public sealed class SpamFilter : ISpamFilter
     /// <summary>Public trust check for the engine's learning layer (same rules as Classify).</summary>
     public static bool IsTrustedSender(string? email, SpamFilterConfig config) =>
         IsSenderInList(email, config.TrustedSenders);
+
+    // Brands phishers pose as, matched as whole words in the display name,
+    // with the domains the real company mails from (an address at the domain
+    // or any subdomain of it passes). Bare surnames / first names that are
+    // also brands (Norton, Chase, Apple) are left out or need a second word.
+    private static readonly (string Name, System.Text.RegularExpressions.Regex Pattern, string[] Domains)[] Brands =
+    {
+        Brand("DocuSign", @"docu\s?sign", "docusign.com", "docusign.net"),
+        Brand("Social Security (SSA)", @"ssa|social security", "ssa.gov"),
+        Brand("the U.S. Postal Service", @"usps|u\.?\s?s\.?\s?postal|postal service", "usps.com", "usps.gov"),
+        Brand("the IRS", @"irs|internal revenue", "irs.gov"),
+        Brand("Microsoft", @"microsoft|office\s?365|microsoft\s?365|onedrive|sharepoint",
+            "microsoft.com", "office.com", "office365.com", "microsoftonline.com", "onedrive.com",
+            "sharepoint.com", "outlook.com", "live.com", "xbox.com", "microsoft"), // "microsoft" = the .microsoft TLD (teams.mail.microsoft)
+        // Co-branded cards mail from the issuing bank: Amazon Store Card (Synchrony),
+        // Amazon Business card (US Bank), Prime Visa (Chase), PayPal Credit (Synchrony).
+        Brand("Amazon", @"amazon", "amazon.com", "amazon.ca", "amazon.co.uk", "amazonses.com", "amazonaws.com",
+            "synchronybank.com", "synchrony.com", "usbank.com", "chase.com", "americanexpress.com"),
+        Brand("PayPal", @"paypal", "paypal.com", "synchronybank.com", "synchrony.com"),
+        Brand("Apple", @"apple\s?(id|support|pay|store)|icloud|itunes|app\s?store", "apple.com", "icloud.com"),
+        Brand("Netflix", @"netflix", "netflix.com"),
+        Brand("Google", @"google", "google.com", "youtube.com"),
+        Brand("Intuit / QuickBooks", @"intuit|quickbooks", "intuit.com", "quickbooks.com"),
+        Brand("McAfee", @"mcafee", "mcafee.com"),
+        Brand("Norton", @"norton\s?(360|antivirus|security)|nortonlifelock|lifelock", "norton.com", "nortonlifelock.com", "gen.digital"),
+        Brand("Geek Squad", @"geek\s?squad", "geeksquad.com", "bestbuy.com"),
+        Brand("FedEx", @"fedex", "fedex.com"),
+        Brand("DHL", @"dhl", "dhl.com", "dhl.de"),
+        Brand("Wells Fargo", @"wells\s?fargo", "wellsfargo.com"),
+        Brand("Bank of America", @"bank\s?of\s?america", "bankofamerica.com", "bofa.com"),
+        Brand("Coinbase", @"coinbase", "coinbase.com"),
+    };
+
+    private static (string, System.Text.RegularExpressions.Regex, string[]) Brand(string name, string words, params string[] domains) =>
+        (name, new System.Text.RegularExpressions.Regex($@"\b({words})\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled), domains);
+
+    private static string SenderDomain(string? email)
+    {
+        var e = (email ?? "").Trim().TrimEnd('>').ToLowerInvariant();
+        var at = e.LastIndexOf('@');
+        return at >= 0 ? e[(at + 1)..] : "";
+    }
+
+    /// <summary>
+    /// The brand the sender's display name claims when the address isn't at
+    /// that brand's domain; null when it claims none or the domain matches.
+    /// </summary>
+    public static string? ImpersonatedBrand(Message m)
+    {
+        var name = (m.Sender ?? "").Trim();
+        if (name.Length == 0) return null;
+        var domain = SenderDomain(m.SenderEmail);
+        if (domain.Length == 0) return null;
+        foreach (var (brand, pattern, domains) in Brands)
+        {
+            if (!pattern.IsMatch(name)) continue;
+            if (domains.Any(d => domain == d || domain.EndsWith("." + d, StringComparison.Ordinal))) continue;
+            return brand;
+        }
+        return null;
+    }
 
     // Lowercase-I-uppercase ("BIack", "SingIe", "tooIs"), uppercase-l-uppercase
     // ("KEURlG"), or a bare "ls" for "Is". Case-sensitive on purpose.

@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/ComposeViewModel.cs
-// Created: 2026-04-30 | Revised: 2026-11-27 | Rev: 2
+// Created: 2026-04-30 | Revised: 2026-12-02 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -297,6 +297,18 @@ public partial class ComposeViewModel : ObservableObject
             // contacts roster gets added as AutoCollected. Quiet by design —
             // the user can review/clean these in Settings → Contacts.
             try { AutoCollectRecipients(); } catch { /* contacts is best-effort */ }
+
+            // Anyone the user writes to is trusted by the spam filter, so their
+            // replies never land in spam (FIX-2026-12-02-003).
+            try
+            {
+                var recipients = new[] { ToAddresses, CcAddresses, BccAddresses }
+                    .SelectMany(SplitAddresses)
+                    .Select(a => MailboxAddress.TryParse(a, out var p) ? p.Address : "")
+                    .Where(a => a.Length > 0);
+                App.SpamFilterEngine?.TrustRecipients(recipients);
+            }
+            catch { /* trust list is best-effort */ }
 
             // Send succeeded — clean up any draft row this compose was working from.
             try { _drafts.Delete(DraftId); } catch { /* best-effort */ }

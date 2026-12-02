@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-11-27 | Rev: 4
+// Created: 2026-05-01 | Revised: 2026-12-02 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Manual mail-rules engine. v1 — conditions on From/To/Subject/Body, actions
@@ -203,7 +203,10 @@ public sealed class RulesEngine : IRulesEngine
             //   "mobile sentrix"  → both words must appear, any order
             //   "james@fiksdit.com" → one token, plain substring
             //   "\"order shipped\""  → exact phrase
-            RuleOp.Contains   => Tokenize(needle).All(t => hay.Contains(t, cmp)),
+            // A comma/semicolon/newline list matches if ANY entry does (each
+            // entry tokenized as above): "a@x.com, b@y.com" used to require
+            // both addresses in one sender, so it never matched.
+            RuleOp.Contains   => SplitList(needle).Any(e => Tokenize(e).All(t => hay.Contains(t, cmp))),
             RuleOp.Equals     => hay.Equals(needle, cmp),
             RuleOp.StartsWith => hay.StartsWith(needle, cmp),
             RuleOp.EndsWith   => hay.EndsWith(needle, cmp),

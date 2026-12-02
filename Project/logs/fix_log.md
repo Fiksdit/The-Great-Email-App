@@ -4,6 +4,115 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-02-004 — Rule "From contains" with a comma list never matched (rule 7 "Folder: Vendor ads")
+
+**Area:** `Rules/RulesEngine.cs` · `MatchOne`
+**Status:** ✅ Fixed
+**Priority:** P2
+
+**Symptom**
+- Rule 7 "Folder: Vendor ads" ("From contains" with 21 addresses separated by commas) had never moved a message. iolo, Newegg, EaseUS and Priceline ads stayed in the Inbox; Mobile Sentrix, M360, Bambu and others fell through to later rules.
+
+**Replicate**
+1. Make a rule: From contains `a@x.com, b@y.com`.
+2. Mail from a@x.com arrives → not matched.
+
+**Root cause**
+- "Contains" splits on whitespace and requires every token, so a list required all 21 addresses in one sender. Only "From ends with" knew about comma lists.
+
+**Tried**
+- Nothing — fixed on first attempt.
+
+**Fix**
+- "Contains" now splits on commas, semicolons and newlines first and matches if any entry matches. Each entry keeps the old behaviour (all words, "quoted phrases"). A value with no separators behaves exactly as before. Rule 7 is the only "contains" rule with commas.
+- Verified read-only on 7,809 live messages: rule 7 now matches marketing@mobilesentrix.com, m360soft, minitool, xtool, creality, bambulab, etechparts. Because rule 7 is above those vendors' own rules and stops on match, their marketing mail now goes to Vendor Ads.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Rules/RulesEngine.cs` (Rev 5)
+
+**Rulebook**
+- None. Older clients still see the list as one value and skip rule 7, same as before.
+
+**Session:** 2026-12-02
+**Commit:** _pending_
+
+---
+
+## FIX-2026-12-02-003 — New contacts never became trusted, so the learning filter moved a client thread to spam
+
+**Area:** `Spam/SpamFilterEngine.cs` · `SpamFilterConfig` · `ComposeViewModel.SendAsync`
+**Status:** ✅ Fixed
+**Priority:** P1
+
+**Symptom**
+- Five replies from Petfolk (jay.phillips@, brandon.hutson@petfolk.com, "Re: Liberty and Apollo Beach sites", 2026-12-01) were moved to All Spam/TGEA by the learning filter. Their learned scores (−9 to 29) overlap the owner's spam (13–37), so the threshold can't separate them.
+
+**Replicate**
+1. Reply to a new contact after the trusted list was first built.
+2. Their next reply is judged by the learning filter on wording alone.
+
+**Root cause**
+- The trusted list was built once from the newest 500 Sent messages (`TrustedBootstrapDone`) and never again. Nothing added people the owner wrote to later.
+
+**Tried**
+- Raising the learning threshold — rejected: scores of real and spam mail overlap.
+
+**Fix**
+- After each send from the app, To/Cc/Bcc are added to `TrustedSenders` (`ISpamFilterEngine.TrustRecipients`; own addresses skipped).
+- Once per launch the engine rescans Sent mail newer than the new synced `TrustedSentScanThrough` (one day of overlap), so mail sent from the phone, webmail or Outlook counts too. Null watermark (first run, or an older client dropped the property) = newest 500. No save when nothing changed and the watermark moved less than 12 h.
+- A trusted address also makes its whole company domain "known" to the learning filter (`IsKnownCorrespondentDomain`), so other Petfolk staff are covered.
+- Verified: rescan added brandon.hutson@petfolk.com, jay.phillips@petfolk.com, nryan@federatedservice.com in the live app. The 5 Petfolk messages were moved back to INBOX by a one-off tool.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs` (Rev 7)
+- `src/GreatEmailApp.Core/Spam/ISpamFilterEngine.cs` (Rev 3)
+- `src/GreatEmailApp.Core/Spam/SpamFilterConfig.cs` (Rev 7)
+- `src/GreatEmailApp/ViewModels/ComposeViewModel.cs` (Rev 3)
+
+**Rulebook**
+- None. Known downside accepted by owner: replying to an unsubscribe address trusts it.
+
+**Session:** 2026-12-02
+**Commit:** _pending_
+
+---
+
+## FIX-2026-12-02-002 — Brand-impersonation and "from yourself" phishing reached the Inbox
+
+**Area:** `Spam/SpamFilter.cs` (Classify step 4f) · `Spam/SpamFilterEngine.cs` (`IsSelfSpoof`)
+**Status:** ✅ Fixed
+**Priority:** P1
+
+**Symptom**
+- In the Inbox on 2026-12-02: "DocuSign" from shutterlyperfect.net and symbiosis1.net, "SSA Document Services" from info.net, and "Digital License Center" from the owner's own jreed@fiksdit.com. Keyword score 0 and learned scores −4.7 to 6.6, so neither layer caught them. The owner says brand impersonation is the most common spam they get.
+
+**Replicate**
+1. Mail arrives with display name "DocuSign" from a non-DocuSign domain → Clean.
+
+**Root cause**
+- No layer compared the brand in the display name with the sender's domain, and nothing checked mail claiming to be from the owner's own address.
+
+**Tried**
+- First brand list flagged real co-branded card mail (PayPal Credit and Amazon Store Card from Synchrony, Amazon Business card from US Bank) and Microsoft Teams (teams.mail.microsoft). Added those issuers and the `.microsoft` TLD.
+
+**Fix**
+- Classify step 4f: a display name naming one of ~19 brands (DocuSign, SSA, USPS, IRS, Microsoft, Amazon, PayPal, Apple ID/iCloud, Netflix, Google, Intuit, McAfee, Norton, Geek Squad, FedEx, DHL, Wells Fargo, Bank of America, Coinbase) whose address isn't at that brand's domains (or a subdomain) scores +80 — spam on its own. Trusted senders still short-circuit first. Surnames that are brands (Norton, Chase, Apple) need a second word.
+- `IsSelfSpoof`: mail from one of the owner's account addresses whose display name shares no word with the names on their Sent mail ("James", "Reed", learned by the Sent scan) is spam. Off until that scan has run.
+- Verified read-only on 7,809 messages in every folder of all three accounts: brand check hits only spam (9 "U.S. Postal" fakes, 2 DocuSign, SSA, "Google Review" pitches, Netflix from netfIix.com, an Amazon class-action notice). Self-spoof hits only the "Digital License Center" message. After relaunch the live app moved an unread DocuSign phish to All Spam/TGEA.
+- Still missed: the "PO FOR AFLA Gmbh" phish (no brand in the name).
+
+**Files changed**
+- `src/GreatEmailApp.Core/Spam/SpamFilter.cs` (Rev 3)
+- `src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs` (Rev 7)
+
+**Rulebook**
+- None.
+
+**Session:** 2026-12-02
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-02-001 — Two app instances ran at once (double rule moves, split marked-mail caches) — KI-1
 
 **Area:** App startup · new `Services/SingleInstanceGuard.cs`

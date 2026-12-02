@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-11-27 | Rev: 6
+// Created: 2026-05-15 | Revised: 2026-12-02 | Rev: 7
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Orchestrates the spam filter. Wiring mirrors RulesEngine exactly: subscribe
@@ -210,6 +210,25 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         LearningStatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void TrustRecipients(IEnumerable<string> addresses)
+    {
+        // Never the user's own addresses — "from yourself" is a phishing pattern.
+        var own = new HashSet<string>(_accounts.LoadAll().Select(a => a.EmailAddress ?? ""),
+            StringComparer.OrdinalIgnoreCase);
+        var add = addresses
+            .Select(a => (a ?? "").Trim().ToLowerInvariant())
+            .Where(a => EmailRegex.IsMatch(a) && !own.Contains(a))
+            .Distinct()
+            .ToList();
+        if (add.Count == 0) return;
+
+        var config = _configStore.Load();
+        var merged = new HashSet<string>(config.TrustedSenders, StringComparer.OrdinalIgnoreCase);
+        if (add.Count(a => merged.Add(a)) == 0) return;
+        config.TrustedSenders = merged.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
+        _configStore.Save(config);
+    }
+
     public async Task<Result<SpamModelStatus>> RetrainAsync(CancellationToken ct = default)
     {
         var r = await EnsureModelTrainedAsync(force: true, ct).ConfigureAwait(false);
@@ -357,7 +376,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             considered++;
 
             var verdict = _filter.Classify(msg, config);
-            if (verdict.Kind != SpamKind.Spam && !IsLearnedSpam(msg, config, own)) continue;
+            if (verdict.Kind != SpamKind.Spam && !IsLearnedSpam(msg, config, own) && !IsSelfSpoof(msg)) continue;
 
             // Mark seen FIRST so the user never sees a Junk unread count tick
             // up. The move below invalidates the UID, so order matters.
@@ -396,12 +415,55 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     // Trusted-from-Sent bootstrap. One-shot. Best-effort.
     // --------------------------------------------------------------------- //
 
+    // Words of the display names on the user's own Sent mail ("james",
+    // "reed"), gathered by the Sent scan below. Empty until it has run.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _ownNameWords =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> NameWords(string? name) =>
+        EmailRegex.Replace(name ?? "", " ")
+            .Split(new[] { ' ', ',', '.', '(', ')', '"', '\'', '-', '|', '<', '>' }, StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length >= 3);
+
+    /// <summary>
+    /// FIX-2026-12-02-002: mail "from" one of the user's own addresses under a
+    /// name the user never sends as ("Digital License Center" from
+    /// jreed@fiksdit.com) is spoofed. Real self-mail carries no name, the bare
+    /// address, or a name seen on the user's Sent mail. Judged only once the
+    /// Sent scan has learned those names.
+    /// </summary>
+    private bool IsSelfSpoof(Message m)
+    {
+        if (_ownNameWords.IsEmpty) return false;
+        var addr = (m.SenderEmail ?? "").Trim();
+        if (!_accounts.LoadAll().Any(a => addr.Equals(a.EmailAddress, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        var words = NameWords(m.Sender).ToList();
+        if (words.Count == 0) return false; // no name, or just an address
+        return !words.Any(_ownNameWords.ContainsKey);
+    }
+
+    // Set once this session's Sent rescan (or the first-run bootstrap) has
+    // reached every account; until then each poll retries the missing ones.
+    private bool _sentRescanDone;
+    private DateTimeOffset? _sentRescanStarted;
+
     private async Task BootstrapTrustedSendersAsync()
     {
         if (Interlocked.CompareExchange(ref _bootstrapRunning, 1, 0) != 0) return;
         try
         {
-            if (!NeedsBootstrap(_configStore.Load())) return;
+            // First run: the newest 500 Sent messages. After that, once per
+            // session, only Sent mail newer than the last completed scan (a
+            // day of overlap; re-adding an address is harmless). Picks up
+            // people written to from other programs since the bootstrap —
+            // FIX-2026-12-02-003: a new client thread (Petfolk) was never
+            // trusted, so the learning filter kept moving its replies to spam.
+            var startCfg = _configStore.Load();
+            bool bootstrap = NeedsBootstrap(startCfg);
+            if (!bootstrap && _sentRescanDone) return;
+            _sentRescanStarted ??= DateTimeOffset.UtcNow;
+            var since = bootstrap ? null : startCfg.TrustedSentScanThrough?.AddDays(-1);
 
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var accounts = _accounts.LoadAll();
@@ -440,6 +502,10 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
 
                 foreach (var m in msgsOk.Value)
                 {
+                    // Names the user really sends under — for IsSelfSpoof.
+                    if (own.Contains((m.SenderEmail ?? "").Trim()))
+                        foreach (var w in NameWords(m.Sender)) _ownNameWords.TryAdd(w, 0);
+                    if (since is not null && m.SentAt is { } at && at < since) continue;
                     // Outgoing message: To/Cc fields hold recipients we trust.
                     foreach (Match match in EmailRegex.Matches($"{m.To} {m.Cc}"))
                     {
@@ -454,13 +520,19 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             var config = _configStore.Load();
             var merged = new HashSet<string>(config.TrustedSenders, StringComparer.OrdinalIgnoreCase);
             int added = found.Count(a => merged.Add(a));
+            if (complete) _sentRescanDone = true;
             if (added == 0 && !complete) return; // nothing new; retry next poll
+            // Nothing new and the watermark would barely move: skip the save
+            // (each save pushes the whole config to the cloud).
+            if (added == 0 && !bootstrap && config.TrustedSentScanThrough is { } prev
+                && _sentRescanStarted - prev < TimeSpan.FromHours(12)) return;
 
             config.TrustedSenders = merged.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
-            config.TrustedBootstrapDone = complete;
+            if (bootstrap) config.TrustedBootstrapDone = complete;
+            if (complete) config.TrustedSentScanThrough = _sentRescanStarted;
             _configStore.Save(config);
 
-            Console.Error.WriteLine($"[SpamFilterEngine.Bootstrap] Added {added} trusted sender(s) (total {merged.Count}); complete={complete}.");
+            Console.Error.WriteLine($"[SpamFilterEngine.Bootstrap] Added {added} trusted sender(s) (total {merged.Count}); bootstrap={bootstrap} complete={complete}.");
         }
         catch (Exception ex)
         {

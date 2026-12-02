@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterConfig.cs
-// Created: 2026-05-15 | Revised: 2026-11-21 | Rev: 6
+// Created: 2026-05-15 | Revised: 2026-12-02 | Rev: 7
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 namespace GreatEmailApp.Core.Spam;
@@ -151,4 +151,14 @@ public sealed class SpamFilterConfig
     /// list intentionally.
     /// </summary>
     public bool TrustedBootstrapDone { get; set; } = false;
+
+    /// <summary>
+    /// Sent mail up to this time has had its recipients added to
+    /// <see cref="TrustedSenders"/>. Each launch rescans Sent from here (minus a
+    /// day of overlap) so people the user writes to from any program — the
+    /// phone, webmail, Outlook — become trusted too, not just those mailed from
+    /// this app. Null = scan the newest 500 Sent messages (first run, or an
+    /// older client dropped the property on save).
+    /// </summary>
+    public DateTimeOffset? TrustedSentScanThrough { get; set; }
 }
