@@ -1,10 +1,14 @@
-Microsoft Visual Studio Solution File, Format Version 12.00
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.8.0.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GreatEmailApp", "GreatEmailApp\GreatEmailApp.csproj", "{A1B0C0D0-0001-0001-0001-000000000001}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GreatEmailApp.Core", "GreatEmailApp.Core\GreatEmailApp.Core.csproj", "{A1B0C0D0-0002-0002-0002-000000000002}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{FFD3F886-D7F8-4FA2-93AF-FA7926A6B901}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GreatEmailApp.Tests", "..\tests\GreatEmailApp.Tests\GreatEmailApp.Tests.csproj", "{A04FCB6A-B521-4F61-B620-7CDE756D3438}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -20,8 +24,15 @@ Global
 		{A1B0C0D0-0002-0002-0002-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1B0C0D0-0002-0002-0002-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1B0C0D0-0002-0002-0002-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A04FCB6A-B521-4F61-B620-7CDE756D3438}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A04FCB6A-B521-4F61-B620-7CDE756D3438}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A04FCB6A-B521-4F61-B620-7CDE756D3438}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A04FCB6A-B521-4F61-B620-7CDE756D3438}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{A04FCB6A-B521-4F61-B620-7CDE756D3438} = {FFD3F886-D7F8-4FA2-93AF-FA7926A6B901}
 	EndGlobalSection
 EndGlobal

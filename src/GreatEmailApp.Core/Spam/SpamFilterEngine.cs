@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-02 | Rev: 7
+// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Orchestrates the spam filter. Wiring mirrors RulesEngine exactly: subscribe
@@ -432,7 +432,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     /// address, or a name seen on the user's Sent mail. Judged only once the
     /// Sent scan has learned those names.
     /// </summary>
-    private bool IsSelfSpoof(Message m)
+    internal bool IsSelfSpoof(Message m) // internal: unit tests
     {
         if (_ownNameWords.IsEmpty) return false;
         var addr = (m.SenderEmail ?? "").Trim();
@@ -448,7 +448,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     private bool _sentRescanDone;
     private DateTimeOffset? _sentRescanStarted;
 
-    private async Task BootstrapTrustedSendersAsync()
+    internal async Task BootstrapTrustedSendersAsync() // internal: unit tests
     {
         if (Interlocked.CompareExchange(ref _bootstrapRunning, 1, 0) != 0) return;
         try

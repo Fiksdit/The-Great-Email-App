@@ -130,7 +130,7 @@ The Great Email App/
 - Shared utilities in `GreatEmailApp.Core/` — never duplicated
 - No business logic in Views — keep XAML/code-behind presentational; use ViewModels
 - All ViewModels in `ViewModels/` — never inline classes inside Views
-- Tests (when added) live in `tests/GreatEmailApp.Tests/`
+- Tests live in `tests/GreatEmailApp.Tests/` (xUnit, added 2026-12-03). Run `dotnet test tests/GreatEmailApp.Tests` before committing Core changes. Tests use in-memory fakes (`Fakes.cs`) — never the real state dir, Credential Manager or a mail server.
 
 ---
 

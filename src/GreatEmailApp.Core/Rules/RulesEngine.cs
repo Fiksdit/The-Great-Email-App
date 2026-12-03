@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-02 | Rev: 5
+// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 6
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Manual mail-rules engine. v1 — conditions on From/To/Subject/Body, actions
@@ -168,7 +168,7 @@ public sealed class RulesEngine : IRulesEngine
             : rule.Conditions.Any(c => MatchOne(c, m));
     }
 
-    private static bool MatchOne(RuleCondition c, Message m)
+    internal static bool MatchOne(RuleCondition c, Message m) // internal: unit tests
     {
         var hay = c.Field switch
         {
