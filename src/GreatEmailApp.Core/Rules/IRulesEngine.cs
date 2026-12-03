@@ -1,13 +1,19 @@
 // FILE: src/GreatEmailApp.Core/Rules/IRulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-11-27 | Rev: 4
+// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using GreatEmailApp.Core.Models;
+using GreatEmailApp.Core.Notifications;
 using GreatEmailApp.Core.Services;
 
 namespace GreatEmailApp.Core.Rules;
 
-public sealed record RuleApplyResult(int Considered, int Matched, int ActionsRun, List<string> Errors);
+public sealed record RuleApplyResult(int Considered, int Matched, int ActionsRun, List<string> Errors)
+{
+    /// <summary>Ids of messages at least one rule matched (acted on, or already
+    /// filed where the rule puts them). The spam filter leaves these alone.</summary>
+    public IReadOnlyCollection<string> HandledIds { get; init; } = Array.Empty<string>();
+}
 
 /// <summary>A "Mark priority" rule matched a message that just arrived.</summary>
 public sealed record PriorityMailEvent(Account Account, Message Message, string RuleName);
@@ -23,6 +29,14 @@ public interface IRulesEngine
 
     /// <summary>Raised after a rules run that flagged or marked priority on any message.</summary>
     event EventHandler? MarksApplied;
+
+    /// <summary>
+    /// Raised after rules have run on a poll, carrying the polled messages no
+    /// rule matched (P2-1e). The spam filter listens to this instead of the
+    /// poller, so a rule always gets a message first. Raised even when the
+    /// rules run failed (no password, server error) — then with every message.
+    /// </summary>
+    event EventHandler<MessagesPolledEvent>? PollProcessed;
 
     /// <summary>Subscribe to NewMailPoller.MessagesPolled at startup so rules
     /// run on every freshly-arrived inbox listing. Idempotent.</summary>

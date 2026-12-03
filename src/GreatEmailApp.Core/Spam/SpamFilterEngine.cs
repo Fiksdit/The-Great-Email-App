@@ -1,13 +1,14 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 8
+// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 9
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
-// Orchestrates the spam filter. Wiring mirrors RulesEngine exactly: subscribe
-// to NewMailPoller.MessagesPolled, classify each message, act on Spam verdicts
-// by setting \Seen then moving to SpamFilterConfig.DestinationFolder (default
-// "All Spam/TGEA", created if missing; empty = the server's Junk folder). Both
-// engines coexist; if RulesEngine moves a message before we see it, our move
-// silently fails and the next poll won't see it again — same fail-safe shape.
+// Orchestrates the spam filter. Classifies each polled message and acts on
+// Spam verdicts by setting \Seen then moving to SpamFilterConfig.DestinationFolder
+// (default "All Spam/TGEA", created if missing; empty = the server's Junk folder).
+// P2-1e: given the rules engine, it runs AFTER rules — it listens to
+// IRulesEngine.PollProcessed, which carries only the messages no rule matched,
+// instead of racing the rules on NewMailPoller.MessagesPolled. Without one
+// (tests, older wiring) it subscribes to the poller directly.
 //
 // First-run bootstrap: if TrustedSenders is empty and TrustedBootstrapDone is
 // false, kick off a background scan of each account's Sent folder (one-time)
@@ -36,6 +37,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     private readonly ICredentialStore _creds;
     private readonly IImapService _imap;
     private readonly INewMailPoller _poller;
+    private readonly Rules.IRulesEngine? _rules;
     private bool _running;
 
     // Learning filter — see SpamLearningModel. Local file, never synced.
@@ -49,7 +51,8 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         ICredentialStore creds,
         IImapService imap,
         INewMailPoller poller,
-        string? modelPath = null)
+        string? modelPath = null,
+        Rules.IRulesEngine? rules = null)
     {
         _configStore = configStore;
         _filter = filter;
@@ -57,6 +60,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         _creds = creds;
         _imap = imap;
         _poller = poller;
+        _rules = rules;
         _modelPath = modelPath ?? Storage.AppPaths.SpamModelJson;
         _model = SpamLearningModel.Load(_modelPath);
     }
@@ -65,7 +69,8 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     {
         if (_running) return;
         _running = true;
-        _poller.MessagesPolled += OnMessagesPolled;
+        if (_rules is not null) _rules.PollProcessed += OnMessagesPolled;
+        else _poller.MessagesPolled += OnMessagesPolled;
 
         // Kick off trusted-list bootstrap if it hasn't run yet. Fire-and-forget;
         // the engine works fine without it (just more permissive false-positive
@@ -80,7 +85,8 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     {
         if (!_running) return;
         _running = false;
-        _poller.MessagesPolled -= OnMessagesPolled;
+        if (_rules is not null) _rules.PollProcessed -= OnMessagesPolled;
+        else _poller.MessagesPolled -= OnMessagesPolled;
     }
 
     private async void OnMessagesPolled(object? sender, MessagesPolledEvent ev)

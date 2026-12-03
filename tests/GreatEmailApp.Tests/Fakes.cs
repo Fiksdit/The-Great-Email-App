@@ -56,15 +56,18 @@ internal sealed class MemAccountStore : IAccountStore
 
 internal sealed class MemCredentialStore : ICredentialStore
 {
+    public bool HasPassword { get; init; } = true;
     public void Save(string accountId, string username, string password) { }
-    public (string Username, string Password)? Read(string accountId) => ("user", "pw");
+    public (string Username, string Password)? Read(string accountId) => HasPassword ? ("user", "pw") : null;
     public void Delete(string accountId) { }
 }
 
 internal sealed class IdlePoller : INewMailPoller
 {
     public event EventHandler<NewMailEvent>? NewMailDetected { add { } remove { } }
-    public event EventHandler<MessagesPolledEvent>? MessagesPolled { add { } remove { } }
+    public event EventHandler<MessagesPolledEvent>? MessagesPolled;
+    public int Subscribers => MessagesPolled?.GetInvocationList().Length ?? 0;
+    public void Raise(MessagesPolledEvent ev) => MessagesPolled?.Invoke(this, ev);
     public void Start() { }
     public void Stop() { }
     public Task PollOnceAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -93,4 +96,15 @@ public class FakeImap : DispatchProxy
         if (Handlers.TryGetValue(name, out var h)) return h(args ?? Array.Empty<object?>());
         throw new InvalidOperationException($"FakeImap: unexpected call to {name}");
     }
+}
+
+internal sealed class MemRulesStore : GreatEmailApp.Core.Services.IRulesStore
+{
+    private List<MailRule> _rules;
+    public MemRulesStore(params MailRule[] rules) => _rules = rules.ToList();
+    public IReadOnlyList<MailRule> LoadAll() => _rules;
+    public void Save(IEnumerable<MailRule> rules) => _rules = rules.ToList();
+    public IReadOnlyDictionary<string, DateTimeOffset> LoadDeleted() => new Dictionary<string, DateTimeOffset>();
+    public void SaveDeleted(IReadOnlyDictionary<string, DateTimeOffset> deleted) { }
+    public event EventHandler? Saved { add { } remove { } }
 }

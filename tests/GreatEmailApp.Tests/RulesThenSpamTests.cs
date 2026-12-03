@@ -1,0 +1,111 @@
+// FILE: tests/GreatEmailApp.Tests/RulesThenSpamTests.cs
+// Created: 2026-12-03 | Revised: 2026-12-03 | Rev: 1
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+//
+// P2-1e: on each poll the rules run first; the spam filter only gets the
+// messages no rule matched (IRulesEngine.PollProcessed).
+
+using GreatEmailApp.Core.Models;
+using GreatEmailApp.Core.Notifications;
+using GreatEmailApp.Core.Rules;
+using GreatEmailApp.Core.Services;
+using GreatEmailApp.Core.Spam;
+
+namespace GreatEmailApp.Tests;
+
+public class RulesThenSpamTests
+{
+    private static readonly Account Acct = Make.Account("jreed@fiksdit.com");
+
+    private static MailRule VendorRule(bool moves = true) => new()
+    {
+        Id = "r1", Name = "Folder: Vendor", StopOnMatch = true,
+        Conditions = { new RuleCondition { Field = RuleField.From, Op = RuleOp.Contains, Value = "ads@vendor.com" } },
+        Actions = { moves
+            ? new RuleActionItem { Type = RuleAction.MoveToFolder, Value = "INBOX.Vendor" }
+            : new RuleActionItem { Type = RuleAction.Flag } },
+    };
+
+    private static (RulesEngine Rules, IdlePoller Poller, FakeImap Imap) BuildRules(bool hasPassword = true, params MailRule[] rules)
+    {
+        var (svc, fake) = FakeImap.Create();
+        fake.Handlers["MoveToFolderAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
+        fake.Handlers["SetFlaggedAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
+        var poller = new IdlePoller();
+        var engine = new RulesEngine(new MemRulesStore(rules), new MemAccountStore(Acct),
+            new MemCredentialStore { HasPassword = hasPassword }, svc, poller);
+        engine.Start();
+        return (engine, poller, fake);
+    }
+
+    private static async Task<MessagesPolledEvent> PollAndWait(RulesEngine rules, IdlePoller poller, params Message[] msgs)
+    {
+        var done = new TaskCompletionSource<MessagesPolledEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        rules.PollProcessed += (_, ev) => done.TrySetResult(ev);
+        poller.Raise(new MessagesPolledEvent(Acct, "INBOX", msgs));
+        return await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData(true)]   // rule moves the message
+    [InlineData(false)]  // rule only flags it — still the rule's message
+    public async Task PollProcessed_CarriesOnlyMessagesNoRuleMatched(bool moves)
+    {
+        var (rules, poller, _) = BuildRules(true, VendorRule(moves));
+        var ev = await PollAndWait(rules, poller,
+            Make.Msg("Vendor", "ads@vendor.com", id: "1"),
+            Make.Msg("DocuSign", "support@symbiosis1.net", id: "2"));
+        Assert.Equal(new[] { "2" }, ev.Messages.Select(m => m.Id));
+        Assert.Equal("INBOX", ev.FolderPath);
+    }
+
+    [Fact]
+    public async Task PollProcessed_RulesCannotRun_PassesEverything()
+    {
+        var (rules, poller, _) = BuildRules(hasPassword: false, VendorRule());
+        var ev = await PollAndWait(rules, poller, Make.Msg("Vendor", "ads@vendor.com", id: "1"), Make.Msg("X", "x@y.com", id: "2"));
+        Assert.Equal(2, ev.Messages.Count);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_ReportsHandledIds()
+    {
+        var (rules, _, _) = BuildRules(true, VendorRule());
+        var r = (Result<RuleApplyResult>.Ok)await rules.ApplyAsync(Acct, "INBOX", new[]
+        {
+            Make.Msg("Vendor", "ads@vendor.com", id: "7"), Make.Msg("X", "x@y.com", id: "8"),
+        });
+        Assert.Equal(new[] { "7" }, r.Value.HandledIds);
+    }
+
+    [Fact]
+    public async Task SpamFilter_GivenRules_ListensToRulesNotPoller()
+    {
+        var (rules, poller, _) = BuildRules(true, VendorRule());
+        var (svc, spamImap) = FakeImap.Create();
+        spamImap.Handlers["SetSeenAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
+        var moved = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        spamImap.Handlers["MoveToNamedPathAsync"] = a => { moved.TrySetResult((string)a[2]!); return Task.FromResult<Result<string>>(Result.Ok("INBOX.All Spam.TGEA")); };
+        // Background scans at Start/poll: no Sent folder here.
+        spamImap.Handlers["ListFoldersAsync"] = _ => Task.FromResult<Result<List<Folder>>>(Result.Ok(new List<Folder>()));
+
+        int before = poller.Subscribers; // the rules engine
+        var spam = new SpamFilterEngine(new MemSpamStore(new SpamFilterConfig { TrustedBootstrapDone = true, TrustedSenders = { "x@y.com" } }),
+            new SpamFilter(), new MemAccountStore(Acct), new MemCredentialStore(), svc, poller,
+            Path.Combine(Path.GetTempPath(), $"tgea-test-model-{Guid.NewGuid():N}.json"), rules);
+        spam.Start();
+        Assert.Equal(before, poller.Subscribers); // not racing the rules on the poller
+
+        // A brand phish the vendor rule doesn't claim → spam filter moves it.
+        poller.Raise(new MessagesPolledEvent(Acct, "INBOX", new[]
+        {
+            Make.Msg("Amazon Deals", "ads@vendor.com", id: "1"),        // brand-looking, but the rule owns it
+            Make.Msg("DocuSign", "support@symbiosis1.net", id: "2"),
+        }));
+        Assert.Equal("INBOX", await moved.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Task.Delay(200); // let any second (wrong) move land
+        var moves = spamImap.Calls.Where(c => c.Method == "MoveToNamedPathAsync").Select(c => (uint)c.Args[3]!).ToList();
+        Assert.Equal(new uint[] { 2 }, moves);
+        spam.Stop();
+    }
+}

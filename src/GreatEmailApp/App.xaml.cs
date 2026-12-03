@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 15
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 16
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.IO;
@@ -175,7 +175,10 @@ public partial class App : Application
         // emailed gets a free pass. (SpamConfig store is instantiated earlier,
         // above the SyncCoordinator, so the config can sync across PCs.)
         SpamFilter = new SpamFilter();
-        SpamFilterEngine = new SpamFilterEngine(SpamConfig, SpamFilter, Accounts, Credentials, Imap, MailPoller);
+        // Given RulesEngine, the spam filter runs after rules on each poll and
+        // only sees mail no rule matched (P2-1e) — no more racing.
+        SpamFilterEngine = new SpamFilterEngine(SpamConfig, SpamFilter, Accounts, Credentials, Imap, MailPoller,
+            rules: RulesEngine);
         SpamFilterEngine.Start();
         Exit += (_, _) => { _tray?.Dispose(); (MailPoller as IDisposable)?.Dispose(); };
 

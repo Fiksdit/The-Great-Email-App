@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 6
+// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 7
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Manual mail-rules engine. v1 — conditions on From/To/Subject/Body, actions
@@ -35,6 +35,9 @@ public sealed class RulesEngine : IRulesEngine
 
     /// <summary>Raised after a run in which any Flag / Mark priority action succeeded.</summary>
     public event EventHandler? MarksApplied;
+
+    /// <inheritdoc/>
+    public event EventHandler<MessagesPolledEvent>? PollProcessed;
 
     private void RaisePriority(Account account, Message msg, MailRule rule)
     {
@@ -72,8 +75,19 @@ public sealed class RulesEngine : IRulesEngine
 
     private async void OnMessagesPolled(object? sender, MessagesPolledEvent ev)
     {
-        try { await ApplyAsync(ev.Account, ev.FolderPath, ev.Messages, newUids: ev.NewUids); }
+        IReadOnlyCollection<string> handled = Array.Empty<string>();
+        try
+        {
+            var r = await ApplyAsync(ev.Account, ev.FolderPath, ev.Messages, newUids: ev.NewUids);
+            if (r is Result<RuleApplyResult>.Ok ok) handled = ok.Value.HandledIds;
+        }
         catch { /* best-effort; the next poll will try again */ }
+
+        // P2-1e: the spam filter runs after rules, on what no rule claimed.
+        var rest = handled.Count == 0 ? ev.Messages
+            : ev.Messages.Where(m => !handled.Contains(m.Id)).ToList();
+        try { PollProcessed?.Invoke(this, ev with { Messages = rest }); }
+        catch { /* a subscriber must never break rule processing */ }
     }
 
     // --------------------------------------------------------------------- //
@@ -101,6 +115,7 @@ public sealed class RulesEngine : IRulesEngine
         int matched = 0, actionsRun = 0;
         bool anyMarked = false;
         var errors = new List<string>();
+        var handled = new HashSet<string>();
 
         foreach (var msg in msgList)
         {
@@ -122,10 +137,12 @@ public sealed class RulesEngine : IRulesEngine
                 if (rule.Actions.Any(a => a.Type == RuleAction.MoveToFolder
                         && string.Equals(a.Value?.Trim(), folderPath, StringComparison.OrdinalIgnoreCase)))
                 {
+                    handled.Add(msg.Id);
                     if (rule.StopOnMatch) break;
                     continue;
                 }
                 matched++;
+                handled.Add(msg.Id);
                 foreach (var action in rule.Actions)
                 {
                     var ran = await ExecuteAsync(account, creds.Value.Password, folderPath, uid,
@@ -153,7 +170,7 @@ public sealed class RulesEngine : IRulesEngine
         {
             try { MarksApplied?.Invoke(this, EventArgs.Empty); } catch { /* UI handler only */ }
         }
-        return Result.Ok(new RuleApplyResult(msgList.Count, matched, actionsRun, errors));
+        return Result.Ok(new RuleApplyResult(msgList.Count, matched, actionsRun, errors) { HandledIds = handled });
     }
 
     // --------------------------------------------------------------------- //

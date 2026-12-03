@@ -4,6 +4,44 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-03-001 — Rules and the spam filter raced on every new message (P2-1e)
+
+**Area:** `Rules/RulesEngine.cs` · `Rules/IRulesEngine.cs` · `Spam/SpamFilterEngine.cs` · `App.xaml.cs`
+**Status:** ✅ Fixed
+**Priority:** P2
+
+**Symptom**
+- Both engines subscribed to `NewMailPoller.MessagesPolled` and acted at once on separate IMAP connections. Whichever moved a message first won: the spam filter could move a message into All Spam/TGEA before a rule filed it (or deleted it permanently), and could move mail a rule had just flagged as Priority.
+
+**Replicate**
+1. A rule files mail from a sender into a folder.
+2. That sender's next unread message also scores as spam → which folder it lands in depends on timing.
+
+**Root cause**
+- No ordering between the two subscribers.
+
+**Tried**
+- Nothing — fixed on first attempt.
+
+**Fix**
+- `RulesEngine` raises `PollProcessed` after it has run on a poll, carrying only the polled messages no rule matched (`RuleApplyResult.HandledIds`: matched and acted on, or already filed where the rule puts them). Raised with every message when rules can't run (no password, error).
+- `SpamFilterEngine` takes an optional `IRulesEngine`; given one it listens to `PollProcessed` instead of the poller. `App` passes it. A message any rule matched — move, delete, flag, mark read — is the rule's, never the spam filter's.
+- Tests: `RulesThenSpamTests` (5). Breaking the hand-off on purpose fails 3 of them.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Rules/RulesEngine.cs` (Rev 7)
+- `src/GreatEmailApp.Core/Rules/IRulesEngine.cs` (Rev 5)
+- `src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs` (Rev 9)
+- `src/GreatEmailApp/App.xaml.cs` (Rev 16)
+
+**Rulebook**
+- None.
+
+**Session:** 2026-12-03
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-02-004 — Rule "From contains" with a comma list never matched (rule 7 "Folder: Vendor ads")
 
 **Area:** `Rules/RulesEngine.cs` · `MatchOne`
