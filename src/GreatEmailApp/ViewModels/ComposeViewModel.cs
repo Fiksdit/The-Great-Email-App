@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/ComposeViewModel.cs
-// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 4
+// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -118,7 +118,14 @@ public partial class ComposeViewModel : ObservableObject
         ToggleCcBccCommand = new RelayCommand(() => CcBccVisible = !CcBccVisible);
     }
 
-    partial void OnFromAccountChanged(Account? value) { HasUnsavedChanges = true; SendCommand.NotifyCanExecuteChanged(); }
+    partial void OnFromAccountChanged(Account? value)
+    {
+        HasUnsavedChanges = true;
+        SendCommand.NotifyCanExecuteChanged();
+        // Before the editor has loaded, BodyHtml is still the source (the window
+        // swaps it in the editor afterwards).
+        if (SignatureApplied) BodyHtml = Signatures.Replace(BodyHtml, CurrentSignatureHtml());
+    }
     partial void OnToAddressesChanged(string value)   { HasUnsavedChanges = true; SendCommand.NotifyCanExecuteChanged(); }
     partial void OnCcAddressesChanged(string value)   => HasUnsavedChanges = true;
     partial void OnBccAddressesChanged(string value)  => HasUnsavedChanges = true;
@@ -220,6 +227,25 @@ public partial class ComposeViewModel : ObservableObject
         Subject = PrefixSubject(original.Subject, "Fwd: ");
         ToAddresses = "";
         BodyHtml = "<p><br></p>" + QuoteForForwardHtml(original);
+    }
+
+    // ----- Signatures (P2-2) ----- //
+
+    private bool _signatureIsReply;
+
+    /// <summary>True once a fresh compose has had its signature added (not for drafts).</summary>
+    public bool SignatureApplied { get; private set; }
+
+    /// <summary>Signature HTML for the current From account and kind of email.</summary>
+    public string CurrentSignatureHtml() => Signatures.ToHtml(Signatures.TextFor(FromAccount, _signatureIsReply));
+
+    /// <summary>Add the From account's signature to a fresh compose: under the
+    /// blank first line, above any quoted email. Not used for opened drafts.</summary>
+    public void ApplySignature(bool reply)
+    {
+        _signatureIsReply = reply;
+        SignatureApplied = true;
+        BodyHtml = Signatures.Insert(BodyHtml, CurrentSignatureHtml());
     }
 
     private static string PrefixSubject(string subject, string prefix)

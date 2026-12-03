@@ -1,5 +1,5 @@
 <!-- FILE: src/GreatEmailApp/Views/Dialogs/SettingsDialog.xaml
-     Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 6
+     Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 7
      Changed by: Claude Opus 5.5 on behalf of James Reed
      Settings modal. Left rail of tabs, content swaps via Visibility binding.
      All edits write through to App.Settings + are persisted on Close. -->
@@ -271,6 +271,7 @@
                                     <Border Background="{DynamicResource Pane2BackgroundBrush}"
                                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                                             CornerRadius="8" Padding="14,12" Margin="0,0,0,8">
+                                        <StackPanel>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
@@ -296,6 +297,45 @@
                                             <Button Grid.Column="2" Style="{StaticResource SubtleButton}" Content="Remove"
                                                     Padding="12,6" Click="Remove_Click" Tag="{Binding}" />
                                         </Grid>
+                                        <!-- Signatures (P2-2): plain text, saved when Settings closes -->
+                                        <Expander Margin="48,10,0,0" Header="Signature"
+                                                  Foreground="{DynamicResource SecondaryTextBrush}"
+                                                  AutomationProperties.Name="Signature for this account">
+                                            <Grid Margin="0,8,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="12" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock FontSize="12" Text="New emails"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                    <TextBox Margin="0,4,0,0" Padding="6,5" MinHeight="72"
+                                                             AcceptsReturn="True" TextWrapping="Wrap"
+                                                             VerticalScrollBarVisibility="Auto"
+                                                             Background="{DynamicResource ElevatedBackgroundBrush}"
+                                                             Foreground="{DynamicResource PrimaryTextBrush}"
+                                                             BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                                                             CaretBrush="{DynamicResource PrimaryTextBrush}"
+                                                             AutomationProperties.Name="Signature for new emails"
+                                                             Text="{Binding SignatureNew, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock FontSize="12" Text="Replies and forwards"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                    <TextBox Margin="0,4,0,0" Padding="6,5" MinHeight="72"
+                                                             AcceptsReturn="True" TextWrapping="Wrap"
+                                                             VerticalScrollBarVisibility="Auto"
+                                                             Background="{DynamicResource ElevatedBackgroundBrush}"
+                                                             Foreground="{DynamicResource PrimaryTextBrush}"
+                                                             BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                                                             CaretBrush="{DynamicResource PrimaryTextBrush}"
+                                                             AutomationProperties.Name="Signature for replies and forwards"
+                                                             Text="{Binding SignatureReply, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Expander>
+                                        </StackPanel>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

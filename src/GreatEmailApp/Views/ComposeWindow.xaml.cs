@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/Views/ComposeWindow.xaml.cs
-// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 4
+// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System;
@@ -43,6 +43,14 @@ public partial class ComposeWindow : Window
         {
             if (ev.PropertyName == nameof(ComposeViewModel.IsSending) && vm.IsSending)
                 await CaptureBodyAsync();
+            // Switching From swaps in that account's signature, leaving the rest
+            // of what the user typed alone (P2-2).
+            if (ev.PropertyName == nameof(ComposeViewModel.FromAccount) && vm.SignatureApplied && _editorBootstrapped)
+            {
+                var html = await BodyEditor.GetHtmlAsync();
+                BodyEditor.SetHtml(Core.Services.Signatures.Replace(html, vm.CurrentSignatureHtml()));
+                await CaptureBodyAsync();
+            }
         };
 
         // P2-4: auto-save the draft every 30 s while composing, so a crash or
@@ -113,6 +121,8 @@ public partial class ComposeWindow : Window
                 case ComposeMode.Forward:  vm.PrepareForward(original);                 break;
             }
         }
+        // P2-2: the From account's signature, above any quoted email.
+        vm.ApplySignature(reply: mode != ComposeMode.New);
         var win = new ComposeWindow(vm)
         {
             Title = mode switch

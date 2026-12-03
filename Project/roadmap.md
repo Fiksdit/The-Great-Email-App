@@ -84,7 +84,7 @@ Core email workflow that makes the app actually usable.
 | P1-13 | First-run onboarding when launched with zero accounts | 📋 PLANNED | Replaces sample data with a guided Add Account flow |
 | P1-14 | App icon + branded taskbar/installer presence | 📋 PLANNED | .ico + AppxManifest fields |
 | P1-15 | Brand the Google OAuth consent screen | 📋 PLANNED | Currently shows the GCP project ID (`project-6464…`) during sign-in. Set **App name = "The Great Email App"**, support email, logo, privacy/TOS URLs in GCP → APIs & Services → OAuth consent screen. If publishing status is "In production," any change re-triggers Google verification (days). Easier while still in "Testing." No code/rebuild needed. |
-| P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Phase 5 done 2026-12-03: Settings → Spam "What the filter has caught" — counts by layer (learning, brand, keywords, blocked, from-yourself), your Not spam / Mark as spam corrections, last 20 catches, Reset (local `spam-stats.json`). UI not yet checked on screen. |
+| P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Phase 5 done 2026-12-03: Settings → Spam "What the filter has caught" — counts by layer (learning, brand, keywords, blocked, from-yourself), your Not spam / Mark as spam corrections, last 20 catches, Reset (local `spam-stats.json`). Checked on screen 2026-12-03. |
 
 ---
 
@@ -99,9 +99,9 @@ Core email workflow that makes the app actually usable.
 | P2-1d | Rules on folders other than INBOX | ✅ DONE 2026-12-03 | Spam-category rules sweep every leaf spam folder (server "spam", "All Spam/…", TGEA, Junk), newest 200 each, on the first poll after start and then every 30 min per account (`RulesEngine.SweepSpamFoldersAsync`). Dry run 2026-12-03: ~195 junk-TLD messages, all spam. Original notes: Spam that the host's server filter already put in its own spam folder (e.g. InMotion "spam" / "All Spam") is never seen by rules today. Let spam rules sweep those folders too. |
 | P2-1e | Coordinate RulesEngine + SpamFilterEngine | ✅ DONE 2026-12-03 (FIX-2026-12-03-001) | Spam filter now listens to `IRulesEngine.PollProcessed` and gets only mail no rule matched. Original notes: Both subscribe to the same poll and race on separate IMAP connections — the spam filter can move a message to Junk before a Delete-permanently rule removes it. Run rules first, then the spam filter on what's left. |
 | P2-1f | Single-instance app guard | ✅ DONE 2026-12-02 (FIX-2026-12-02-001) | A second launch (e.g. clicking the taskbar icon while open) starts a second process sharing the same state dir; it came up signed out with no accounts on 2026-11-21. Second launch should focus the existing window instead. |
-| P2-2 | Signatures (per account, per reply-vs-new) | 📋 PLANNED | |
+| P2-2 | Signatures (per account, per reply-vs-new) | ⚠️ PARTIAL 2026-12-03 | Plain text done: Settings → Accounts → Signature (new emails / replies and forwards), synced with the account; compose adds it under the first line, above the quote, and swaps it when From changes (`Services/Signatures.cs`). Remaining: HTML signatures (bold, links, logo) like Outlook. Settings UI seen on screen; insertion into a real email not yet seen. |
 | P2-3 | Conversation view (threading) | 📋 PLANNED | |
-| P2-4 | Drafts auto-save | ✅ DONE 2026-12-03 | Compose auto-saves every 30 s when something changed (`DraftAutoSaver`). Closing still asks; "No" undoes auto-saves (restores the last saved draft, or removes a never-saved one). Not yet checked on screen. |
+| P2-4 | Drafts auto-save | ✅ DONE 2026-12-03 | Compose auto-saves every 30 s when something changed (`DraftAutoSaver`). Closing still asks; "No" undoes auto-saves (restores the last saved draft, or removes a never-saved one). Checked on screen 2026-12-03. |
 | P2-5 | Address book / contacts | 📋 PLANNED | |
 | P2-6 | Print preview + print | 📋 PLANNED | |
 | P2-7 | Import from .pst / .mbox | 📋 PLANNED | |
@@ -267,6 +267,7 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 - Spam rules now also **clean up your server's spam folders**, not just the Inbox.
 - Settings → Spam shows **what the filter has caught**, by kind, plus the latest catches.
 - Emails you are writing are **saved automatically every 30 seconds**, so a crash or power cut can't lose them.
+- **Signatures** per account (Settings → Accounts), one for new emails and one for replies and forwards.
 
 **Bug fixes**
 - Fixed: opening the app a second time started a second copy; it now brings the open window forward.

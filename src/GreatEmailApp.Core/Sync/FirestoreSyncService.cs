@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Sync/FirestoreSyncService.cs
-// Created: 2026-04-30 | Revised: 2026-11-21 | Rev: 4
+// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // REST-based Firestore client for the single-document settings sync.
@@ -241,13 +241,16 @@ public sealed class FirestoreSyncService : IFirestoreSyncService
         int SmtpPort,
         MailEncryption SmtpEncryption,
         string Username,
-        bool SyncSettings)
+        bool SyncSettings,
+        // P2-2 signatures. Optional so files and cloud docs written before them still load.
+        string? SignatureNew = null,
+        string? SignatureReply = null)
     {
         public static SyncAccountDto From(Account a) => new(
             a.Id, a.DisplayName, a.EmailAddress, a.Initials, a.Color, a.IsPrimary,
             a.ImapHost, a.ImapPort, a.ImapEncryption,
             a.SmtpHost, a.SmtpPort, a.SmtpEncryption,
-            a.Username, a.SyncSettings);
+            a.Username, a.SyncSettings, a.SignatureNew, a.SignatureReply);
 
         public Account ToAccount() => new()
         {
@@ -266,6 +269,8 @@ public sealed class FirestoreSyncService : IFirestoreSyncService
             SmtpEncryption = SmtpEncryption,
             Username = Username,
             SyncSettings = SyncSettings,
+            SignatureNew = SignatureNew ?? "",
+            SignatureReply = SignatureReply ?? "",
             Status = AccountStatus.Offline,
         };
     }

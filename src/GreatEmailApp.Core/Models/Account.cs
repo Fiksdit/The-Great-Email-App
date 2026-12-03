@@ -1,6 +1,6 @@
 // FILE: src/GreatEmailApp.Core/Models/Account.cs
-// Created: 2026-04-29 | Revised: 2026-04-29 | Rev: 1
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 2
+// Changed by: Claude Opus 5.5 on behalf of James Reed
 
 namespace GreatEmailApp.Core.Models;
 
@@ -48,4 +48,12 @@ public sealed class Account
 
     // Sync
     public bool SyncSettings { get; set; } = true;
+
+    // Signatures (P2-2) — plain text, line breaks kept; empty = none. Synced with
+    // the account roster. An older client that saves accounts.json drops these,
+    // so update every PC together. See Services/Signatures.cs.
+    /// <summary>Added to new emails from this account.</summary>
+    public string SignatureNew { get; set; } = "";
+    /// <summary>Added above the quoted email on replies and forwards.</summary>
+    public string SignatureReply { get; set; } = "";
 }

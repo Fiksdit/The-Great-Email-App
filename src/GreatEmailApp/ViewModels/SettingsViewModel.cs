@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/SettingsViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 9
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 10
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -448,6 +448,30 @@ public partial class SettingsViewModel : ObservableObject
     {
         // Live preview — push theme/accent through the running app immediately.
         App.Theme.Apply(_settings.Theme, _settings.Accent);
+    }
+
+    /// <summary>
+    /// Save signature edits made in the Accounts tab (P2-2). Called when the
+    /// dialog closes. Re-reads the store and copies only the signatures across,
+    /// so nothing else on the accounts is overwritten; saving pushes the roster
+    /// to the cloud like any account change.
+    /// </summary>
+    public void SaveAccountSignatures()
+    {
+        var stored = _accountStore.LoadAll().ToList();
+        bool changed = false;
+        foreach (var s in stored)
+        {
+            var edited = ManagedAccounts.FirstOrDefault(m => m.Id == s.Id);
+            if (edited is null) continue;
+            var sigNew = (edited.SignatureNew ?? "").TrimEnd();
+            var sigReply = (edited.SignatureReply ?? "").TrimEnd();
+            if (s.SignatureNew == sigNew && s.SignatureReply == sigReply) continue;
+            s.SignatureNew = sigNew;
+            s.SignatureReply = sigReply;
+            changed = true;
+        }
+        if (changed) _accountStore.Save(stored);
     }
 
     public void RemoveAccount(Account a)
