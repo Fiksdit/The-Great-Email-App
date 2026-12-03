@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 7
+// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Manual mail-rules engine. v1 — conditions on From/To/Subject/Body, actions
@@ -10,6 +10,9 @@
 // the IMAP fetch; we piggy-back on its message set so rules apply with no
 // additional network round-trip per cycle. The "Run rules now" UI button
 // calls ApplyAsync directly with whatever the user wants reprocessed.
+// After each poll: PollProcessed hands the unmatched mail to the spam filter
+// (P2-1e), and every 30 min per account the Spam-category rules sweep the
+// spam folders (P2-1d).
 
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Notifications;
@@ -88,6 +91,102 @@ public sealed class RulesEngine : IRulesEngine
             : ev.Messages.Where(m => !handled.Contains(m.Id)).ToList();
         try { PollProcessed?.Invoke(this, ev with { Messages = rest }); }
         catch { /* a subscriber must never break rule processing */ }
+
+        // P2-1d: now and then, let the spam rules clean the server's spam folders.
+        if (SpamSweepDue(ev.Account.Id))
+        {
+            try { await SweepSpamFoldersAsync(ev.Account); }
+            catch (Exception ex) { Console.Error.WriteLine($"[RulesEngine.SpamSweep] {ex.Message}"); }
+        }
+    }
+
+    // --------------------------------------------------------------------- //
+    // Spam-folder sweep (P2-1d)
+    // --------------------------------------------------------------------- //
+
+    /// <summary>How often each account's spam folders are swept (first poll after start, then this).</summary>
+    public static readonly TimeSpan SpamSweepInterval = TimeSpan.FromMinutes(30);
+
+    /// <summary>Newest messages read per spam folder per sweep (§14 limit).</summary>
+    public const int SpamSweepLimit = 200;
+
+    // Test seam for the sweep interval.
+    internal Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.UtcNow;
+
+    private readonly Dictionary<string, DateTimeOffset> _lastSweep = new();
+
+    private bool SpamSweepDue(string accountId)
+    {
+        lock (_lastSweep)
+        {
+            var now = Now();
+            if (_lastSweep.TryGetValue(accountId, out var last) && now - last < SpamSweepInterval) return false;
+            _lastSweep[accountId] = now; // claim it, so overlapping polls don't sweep twice
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Run the Spam-category rules (e.g. "Delete junk domain extensions") over
+    /// the newest <see cref="SpamSweepLimit"/> messages of each spam folder —
+    /// the server's own (InMotion "spam", "All Spam/…") and this app's TGEA —
+    /// which rules otherwise never see, since polling reads only the Inbox.
+    /// A spam folder that only holds other spam folders ("All Spam") is a
+    /// container and is skipped, like the learning filter does. "New incoming
+    /// mail only" rules don't run here.
+    /// </summary>
+    public async Task<Result<RuleApplyResult>> SweepSpamFoldersAsync(Account account, CancellationToken ct = default)
+    {
+        static bool IsSpamRule(MailRule r) =>
+            string.Equals(r.EffectiveCategory, MailRule.SpamCategory, StringComparison.OrdinalIgnoreCase);
+
+        if (!_rules.LoadAll().Any(r => r.IsEnabled && IsSpamRule(r)))
+            return Result.Ok(new RuleApplyResult(0, 0, 0, new List<string>()));
+        var creds = _creds.Read(account.Id);
+        if (creds is null)
+            return Result.Fail<RuleApplyResult>($"No password stored for {account.EmailAddress}.");
+
+        var folders = await _imap.ListFoldersAsync(account, creds.Value.Password, ct).ConfigureAwait(false);
+        if (folders is not Result<List<Folder>>.Ok fOk)
+            return Result.Fail<RuleApplyResult>($"Couldn't list folders for {account.EmailAddress}.");
+
+        int considered = 0, matched = 0, actions = 0;
+        var errors = new List<string>();
+        var handled = new List<string>();
+        foreach (var f in Flatten(fOk.Value).Where(IsSpamFolder))
+        {
+            ct.ThrowIfCancellationRequested();
+            var list = await _imap.ListMessagesAsync(account, creds.Value.Password, f.FullPath, SpamSweepLimit, ct)
+                .ConfigureAwait(false);
+            if (list is not Result<List<Message>>.Ok mOk) { errors.Add($"Couldn't read {f.FullPath}."); continue; }
+            var r = await ApplyAsync(account, f.FullPath, mOk.Value, ct, newUids: null, ruleFilter: IsSpamRule)
+                .ConfigureAwait(false);
+            if (r is not Result<RuleApplyResult>.Ok ok) continue;
+            considered += ok.Value.Considered; matched += ok.Value.Matched; actions += ok.Value.ActionsRun;
+            errors.AddRange(ok.Value.Errors);
+            handled.AddRange(ok.Value.HandledIds.Select(id => f.FullPath + "|" + id));
+        }
+        if (matched > 0)
+            Console.Error.WriteLine($"[RulesEngine.SpamSweep] {account.EmailAddress}: {matched} of {considered} matched, {actions} action(s).");
+        return Result.Ok(new RuleApplyResult(considered, matched, actions, errors) { HandledIds = handled });
+    }
+
+    private static bool IsSpamFolder(Folder f)
+    {
+        if (string.IsNullOrEmpty(f.FullPath)) return false; // synthetic (Outbox)
+        bool spamName = f.FullPath.Contains("spam", StringComparison.OrdinalIgnoreCase)
+                     || f.FullPath.Contains("junk", StringComparison.OrdinalIgnoreCase);
+        if (f.Special == SpecialFolder.Junk) return true;
+        return spamName && f.Children.Count == 0;
+    }
+
+    private static IEnumerable<Folder> Flatten(IEnumerable<Folder> folders)
+    {
+        foreach (var f in folders)
+        {
+            yield return f;
+            foreach (var c in Flatten(f.Children)) yield return c;
+        }
     }
 
     // --------------------------------------------------------------------- //
