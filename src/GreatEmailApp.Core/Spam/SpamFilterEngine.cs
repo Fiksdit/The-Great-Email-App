@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 9
+// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 10
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Orchestrates the spam filter. Classifies each polled message and acts on
@@ -61,6 +61,9 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         _imap = imap;
         _poller = poller;
         _rules = rules;
+        // A custom model path (tests, tools) keeps stats in memory, so they
+        // never write the real spam-stats.json.
+        _stats = new SpamStatsStore(modelPath is null ? Storage.AppPaths.SpamStatsJson : null);
         _modelPath = modelPath ?? Storage.AppPaths.SpamModelJson;
         _model = SpamLearningModel.Load(_modelPath);
     }
@@ -214,7 +217,22 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         try { _model.Save(_modelPath); }
         catch (Exception ex) { Console.Error.WriteLine($"[SpamFilterEngine.Learn] {ex.Message}"); }
         LearningStatusChanged?.Invoke(this, EventArgs.Empty);
+        _stats.RecordCorrection(isSpam); // Learn is only called for the user's Mark as spam / Not spam
     }
+
+    // ----- Stats (Settings → Spam) ----- //
+
+    private readonly SpamStatsStore _stats;
+
+    public SpamStats Stats => _stats.Snapshot();
+
+    public event EventHandler? StatsChanged
+    {
+        add => _stats.Changed += value;
+        remove => _stats.Changed -= value;
+    }
+
+    public void ResetStats() => _stats.Reset();
 
     public void TrustRecipients(IEnumerable<string> addresses)
     {
@@ -382,7 +400,16 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             considered++;
 
             var verdict = _filter.Classify(msg, config);
-            if (verdict.Kind != SpamKind.Spam && !IsLearnedSpam(msg, config, own) && !IsSelfSpoof(msg)) continue;
+            // Which layer caught it, for Settings → Spam stats (first that applies).
+            string? layer =
+                verdict.Kind == SpamKind.Spam
+                    ? verdict.Reasons.Contains("Sender is in blocked list") ? SpamLayer.BlockedList
+                    : verdict.Reasons.Any(r => r.StartsWith("Sender name claims", StringComparison.Ordinal)) ? SpamLayer.Brand
+                    : SpamLayer.Keywords
+                : IsLearnedSpam(msg, config, own) ? SpamLayer.Learning
+                : IsSelfSpoof(msg) ? SpamLayer.SelfSpoof
+                : null;
+            if (layer is null) continue;
 
             // Mark seen FIRST so the user never sees a Junk unread count tick
             // up. The move below invalidates the UID, so order matters.
@@ -407,6 +434,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             if (moved is Result<string>.Ok)
             {
                 filtered++;
+                _stats.RecordCatch(account, msg, layer);
             }
             else if (moved is Result<string>.Fail moveFail)
             {

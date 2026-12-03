@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Storage/AppPaths.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 7
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 namespace GreatEmailApp.Core.Storage;
@@ -66,6 +66,9 @@ public static class AppPaths
     /// <summary>Learning spam filter model (token counts). Local-only, never synced —
     /// each PC trains from the same server folders.</summary>
     public static string SpamModelJson => Path.Combine(Root, "spam-model.json");
+
+    /// <summary>What the spam filter caught, by layer, for Settings → Spam. Local-only.</summary>
+    public static string SpamStatsJson => Path.Combine(Root, "spam-stats.json");
 
     /// <summary>Last known Flagged / Priority messages per account, so those views
     /// open instantly. Local-only cache, rebuilt from the server in the background.</summary>

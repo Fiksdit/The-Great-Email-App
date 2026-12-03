@@ -84,7 +84,7 @@ Core email workflow that makes the app actually usable.
 | P1-13 | First-run onboarding when launched with zero accounts | 📋 PLANNED | Replaces sample data with a guided Add Account flow |
 | P1-14 | App icon + branded taskbar/installer presence | 📋 PLANNED | .ico + AppxManifest fields |
 | P1-15 | Brand the Google OAuth consent screen | 📋 PLANNED | Currently shows the GCP project ID (`project-6464…`) during sign-in. Set **App name = "The Great Email App"**, support email, logo, privacy/TOS URLs in GCP → APIs & Services → OAuth consent screen. If publishing status is "In production," any change re-triggers Google verification (days). Easier while still in "Testing." No code/rebuild needed. |
-| P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Remaining Phase 5: stats/caught-count surface. Code-complete, pending smoke test. |
+| P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Phase 5 done 2026-12-03: Settings → Spam "What the filter has caught" — counts by layer (learning, brand, keywords, blocked, from-yourself), your Not spam / Mark as spam corrections, last 20 catches, Reset (local `spam-stats.json`). UI not yet checked on screen. |
 
 ---
 
@@ -261,8 +261,17 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 - **Priority and Flagged views** for all folders, opening instantly. Rules can mark mail as Priority (with an immediate tray alert), separate from your own "flag for review" flags. Click a flag or priority marker in the list to clear it; Clear all in each view.
 - Forward now includes the original attachments.
 - Marking a message as spam records why the filter missed it, so misses can be fixed.
+- The spam filter catches **brand impersonation** (a "DocuSign", "SSA" or "U.S. Postal" sender name from someone else's domain) and fake mail "from yourself".
+- Everyone you write to is **trusted automatically**, including mail you send from your phone or webmail.
+- Sent mail shows **who it went to** ("To: …") in the list instead of your own name.
+- Spam rules now also **clean up your server's spam folders**, not just the Inbox.
+- Settings → Spam shows **what the filter has caught**, by kind, plus the latest catches.
 
 **Bug fixes**
+- Fixed: opening the app a second time started a second copy; it now brings the open window forward.
+- Fixed: a "From contains" rule with a list of addresses never matched.
+- Fixed: mail rules and the spam filter could both grab the same new email; rules now always go first.
+- Fixed: moved or deleted mail briefly reappeared in its old folder and in search.
 - Fixed: Send asked to save a draft instead of closing.
 - Fixed: Forward and Reply buttons in the reading pane sometimes did nothing.
 - Fixed: a network hiccup at startup could force you to sign in again.

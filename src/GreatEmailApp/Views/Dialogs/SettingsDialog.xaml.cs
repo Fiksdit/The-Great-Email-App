@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/SettingsDialog.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 5
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 6
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Diagnostics;
@@ -29,6 +29,7 @@ public partial class SettingsDialog : Window
         rulesView.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(
             nameof(GreatEmailApp.Core.Models.MailRule.EffectiveCategory)));
         Loaded += async (_, _) => await LoadSuggestionsAsync();
+        Closed += (_, _) => _vm.DetachSpamStats(); // stop live spam-stat updates
     }
 
     /// <summary>Programmatic tab switch — call before <c>ShowDialog</c>.</summary>

@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/SettingsViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 8
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 9
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -101,6 +101,13 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double spamLearningThreshold;
     [ObservableProperty] private string learningStatusText = "";
     public IAsyncRelayCommand RetrainLearningCommand { get; }
+
+    // What the filter has caught (P1-16 phase 5) — read-only, from SpamFilterEngine.Stats.
+    [ObservableProperty] private string spamStatsSummary = "";
+    [ObservableProperty] private string spamCorrectionsSummary = "";
+    public ObservableCollection<string> RecentSpamCatches { get; } = new();
+    public bool HasRecentSpamCatches => RecentSpamCatches.Count > 0;
+    public IRelayCommand ResetSpamStatsCommand { get; }
     [ObservableProperty] private bool showJunkUnreadBadge;
     [ObservableProperty] private string newSpamKeyword = "";
     [ObservableProperty] private string newBlockedSender = "";
@@ -199,6 +206,16 @@ public partial class SettingsViewModel : ObservableObject
             App.SpamFilterEngine.LearningStatusChanged += (_, _) =>
                 Application.Current?.Dispatcher.BeginInvoke(new Action(RefreshLearningStatus));
         RefreshLearningStatus();
+
+        ResetSpamStatsCommand = new RelayCommand(ResetSpamStats);
+        if (App.SpamFilterEngine is not null)
+        {
+            EventHandler onStats = (_, _) =>
+                Application.Current?.Dispatcher.BeginInvoke(new Action(RefreshSpamStats));
+            App.SpamFilterEngine.StatsChanged += onStats;
+            _unhookSpamStats = () => App.SpamFilterEngine.StatsChanged -= onStats;
+        }
+        RefreshSpamStats();
 
         _auth.SessionChanged += OnSessionChanged;
         ApplySession(_auth.Current);
@@ -333,6 +350,47 @@ public partial class SettingsViewModel : ObservableObject
                   + $" (last full training {s.TrainedAt.Value.ToLocalTime():MMM d, h:mm tt}). "
                   + "Mark as spam / Not spam keep teaching it.";
         RetrainLearningCommand?.NotifyCanExecuteChanged();
+    }
+
+    // ----- Spam stats ----- //
+
+    private Action? _unhookSpamStats;
+
+    /// <summary>Stop listening for stat changes — the dialog is closing.</summary>
+    public void DetachSpamStats() { _unhookSpamStats?.Invoke(); _unhookSpamStats = null; }
+
+    private void RefreshSpamStats()
+    {
+        var eng = App.SpamFilterEngine;
+        if (eng is null) { SpamStatsSummary = ""; return; }
+        var s = eng.Stats;
+        var since = s.Since.ToLocalTime().ToString("MMM d");
+        if (s.TotalCaught == 0)
+            SpamStatsSummary = $"Nothing caught on this PC since {since}.";
+        else
+        {
+            var parts = SpamLayer.All.Where(l => s.CaughtBy(l) > 0).Select(l => $"{l} {s.CaughtBy(l):N0}");
+            SpamStatsSummary = $"{s.TotalCaught:N0} caught on this PC since {since} — {string.Join(" · ", parts)}.";
+        }
+        SpamCorrectionsSummary =
+            $"You marked {s.MarkedNotSpam:N0} as Not spam (caught by mistake) and {s.MarkedSpam:N0} as spam (missed).";
+
+        RecentSpamCatches.Clear();
+        foreach (var c in s.Recent)
+        {
+            var who = string.IsNullOrWhiteSpace(c.Sender) || c.Sender == c.SenderEmail
+                ? c.SenderEmail : $"{c.Sender} <{c.SenderEmail}>";
+            RecentSpamCatches.Add($"{c.At.ToLocalTime():MMM d, h:mm tt}  ·  {c.Layer}  ·  {who}  ·  {c.Subject}");
+        }
+        OnPropertyChanged(nameof(HasRecentSpamCatches));
+    }
+
+    private void ResetSpamStats()
+    {
+        var ok = MessageBox.Show("Start the spam counts over from now? The list of recent catches is cleared too. No email is affected.",
+            "Reset spam stats", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+        if (ok != MessageBoxResult.OK) return;
+        App.SpamFilterEngine?.ResetStats();
     }
 
     private async Task RetrainLearningAsync()

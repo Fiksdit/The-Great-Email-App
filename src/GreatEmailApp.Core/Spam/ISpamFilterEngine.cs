@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Spam/ISpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-02 | Rev: 3
+// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using GreatEmailApp.Core.Models;
@@ -34,6 +34,15 @@ public interface ISpamFilterEngine
 
     /// <summary>Teach the model from a user decision (Mark as spam / Not spam).</summary>
     void Learn(Message message, bool isSpam);
+
+    /// <summary>What the filter has caught on this PC, by layer, and the user's corrections.</summary>
+    SpamStats Stats { get; }
+
+    /// <summary>Raised (any thread) after <see cref="Stats"/> changes.</summary>
+    event EventHandler? StatsChanged;
+
+    /// <summary>Start the counts over from now.</summary>
+    void ResetStats();
 
     /// <summary>Add the people the user just wrote to (To/Cc/Bcc) to the
     /// trusted list. Own addresses are skipped. Called after a send.</summary>
