@@ -1,6 +1,6 @@
 // FILE: src/GreatEmailApp.Core/Search/SqliteMessageCache.cs
-// Created: 2026-04-30 | Revised: 2026-05-15 | Rev: 3
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 4
+// Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // SQLite-backed message envelope + body cache, with FTS5 for search.
 // Schema:
@@ -26,12 +26,13 @@ public sealed class SqliteMessageCache : IMessageCache
     private readonly string _connStr;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
 
-    public SqliteMessageCache()
+    /// <param name="dbPath">Database file; default the app's cache.db (tests pass a temp file).</param>
+    public SqliteMessageCache(string? dbPath = null)
     {
         AppPaths.EnsureRoot();
         _connStr = new SqliteConnectionStringBuilder
         {
-            DataSource = AppPaths.CacheDb,
+            DataSource = dbPath ?? AppPaths.CacheDb,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Shared,
         }.ToString();
@@ -167,6 +168,81 @@ public sealed class SqliteMessageCache : IMessageCache
         catch (Exception ex)
         {
             return Result.Fail<bool>($"UpsertEnvelopes failed: {ex.Message}", ex);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    public async Task<Result<int>> PruneFolderAsync(string accountId, string folderPath,
+        IReadOnlyCollection<uint> present, bool complete, CancellationToken ct = default)
+    {
+        // An incomplete listing (newest N) only vouches for UIDs from its lowest
+        // one up; older cached rows may still be on the server.
+        if (present.Count == 0 && !complete) return Result.Ok(0);
+        var floor = complete || present.Count == 0 ? 0u : present.Min();
+        var keep = present as IReadOnlySet<uint> ?? present.ToHashSet();
+
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var conn = new SqliteConnection(_connStr);
+            await conn.OpenAsync(ct).ConfigureAwait(false);
+
+            var gone = new List<long>();
+            await using (var sel = conn.CreateCommand())
+            {
+                sel.CommandText = @"SELECT uid FROM messages
+                    WHERE account_id = @aid AND folder_path = @folder AND uid >= @floor;";
+                sel.Parameters.AddWithValue("@aid", accountId);
+                sel.Parameters.AddWithValue("@folder", folderPath);
+                sel.Parameters.AddWithValue("@floor", (long)floor);
+                await using var rdr = await sel.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await rdr.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    var uid = rdr.GetInt64(0);
+                    if (!keep.Contains((uint)uid)) gone.Add(uid);
+                }
+            }
+            if (gone.Count == 0) return Result.Ok(0);
+
+            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using var del = conn.CreateCommand();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM messages WHERE account_id = @aid AND folder_path = @folder AND uid = @uid;";
+            del.Parameters.AddWithValue("@aid", accountId);
+            del.Parameters.AddWithValue("@folder", folderPath);
+            var pUid = del.Parameters.Add("@uid", SqliteType.Integer);
+            foreach (var uid in gone)
+            {
+                pUid.Value = uid;
+                await del.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return Result.Ok(gone.Count);
+        }
+        catch (Exception ex)
+        {
+            return Result.Fail<int>($"PruneFolder failed: {ex.Message}", ex);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    public async Task<Result<int>> RemoveAsync(string accountId, string folderPath, uint uid, CancellationToken ct = default)
+    {
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var conn = new SqliteConnection(_connStr);
+            await conn.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM messages WHERE account_id = @aid AND folder_path = @folder AND uid = @uid;";
+            cmd.Parameters.AddWithValue("@aid", accountId);
+            cmd.Parameters.AddWithValue("@folder", folderPath);
+            cmd.Parameters.AddWithValue("@uid", (long)uid);
+            return Result.Ok(await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false));
+        }
+        catch (Exception ex)
+        {
+            return Result.Fail<int>($"Remove failed: {ex.Message}", ex);
         }
         finally { _writeGate.Release(); }
     }

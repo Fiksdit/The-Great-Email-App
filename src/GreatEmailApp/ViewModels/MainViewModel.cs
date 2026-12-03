@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 18
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 19
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -964,8 +964,18 @@ public partial class MainViewModel : ObservableObject
             StatusMessage = $"{folder.Name}: {ok.Value.Count} messages.";
 
             // Index for search — fire and forget, never block the UI on disk I/O.
-            _ = App.MessageCache.UpsertEnvelopesAsync(account.Id, account.EmailAddress,
-                folder.Model.FullPath, ok.Value);
+            // Then drop cached rows this listing shows have left the folder
+            // (moved/deleted here, by rules, or in another program). Fewer than
+            // the 200 asked for = the whole folder.
+            var listed = ok.Value;
+            var folderPath = folder.Model.FullPath;
+            _ = Task.Run(async () =>
+            {
+                await App.MessageCache.UpsertEnvelopesAsync(account.Id, account.EmailAddress, folderPath, listed);
+                await App.MessageCache.PruneFolderAsync(account.Id, folderPath,
+                    listed.Select(x => uint.TryParse(x.Id, out var u) ? u : 0u).Where(u => u > 0).ToList(),
+                    complete: listed.Count < 200);
+            });
 
             var first = Messages.FirstOrDefault();
             if (first is not null)
@@ -1307,6 +1317,9 @@ public partial class MainViewModel : ObservableObject
             // Optimistic UI: drop the message from the current list.
             if (m.Unread) UpdateFolderUnreadCount(m.Model.FolderId, -1);
             Messages.Remove(m);
+            // ...and from the cache, so the folder's instant pre-paint and
+            // search stop showing it where it no longer is.
+            _ = App.MessageCache.RemoveAsync(account.Id, m.Model.FolderId, uid);
             if (SelectedMessage == m) SelectedMessage = Messages.FirstOrDefault();
             MarkGroupTransitions();
             StatusMessage = verb;
@@ -1336,6 +1349,7 @@ public partial class MainViewModel : ObservableObject
         {
             if (m.Unread) UpdateFolderUnreadCount(m.Model.FolderId, -1);
             Messages.Remove(m);
+            _ = App.MessageCache.RemoveAsync(account.Id, m.Model.FolderId, uid);
             if (SelectedMessage == m) SelectedMessage = Messages.FirstOrDefault();
             MarkGroupTransitions();
             StatusMessage = $"Moved to {f.Name}.";
@@ -1596,6 +1610,9 @@ public partial class MainViewModel : ObservableObject
             async (account, password, ct) =>
             {
                 var r = await _imap.EmptyFolderAsync(account, password, folder.Model.FullPath, ct);
+                if (r is Result<int>.Ok)
+                    _ = App.MessageCache.PruneFolderAsync(account.Id, folder.Model.FullPath,
+                        Array.Empty<uint>(), complete: true);
                 return r is Result<int>.Ok ok
                     ? (true, $"Emptied \"{folder.Name}\" ({ok.Value} message(s) removed).")
                     : (false, $"Empty failed: {((Result<int>.Fail)r).Error}");

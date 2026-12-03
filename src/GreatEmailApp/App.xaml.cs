@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 16
+// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 17
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.IO;
@@ -146,7 +146,16 @@ public partial class App : Application
         // so search has fresh data with no extra IMAP round-trips.
         MailPoller.MessagesPolled += async (_, ev) =>
         {
-            try { await MessageCache.UpsertEnvelopesAsync(ev.Account.Id, ev.Account.EmailAddress, ev.FolderPath, ev.Messages); }
+            try
+            {
+                await MessageCache.UpsertEnvelopesAsync(ev.Account.Id, ev.Account.EmailAddress, ev.FolderPath, ev.Messages);
+                // Drop rows for mail that has left the Inbox since the last poll
+                // (rules, spam filter, other programs). The poll reads only the
+                // newest few, so only that UID range is judged.
+                await MessageCache.PruneFolderAsync(ev.Account.Id, ev.FolderPath,
+                    ev.Messages.Select(m => uint.TryParse(m.Id, out var u) ? u : 0u).Where(u => u > 0).ToList(),
+                    complete: false);
+            }
             catch { }
         };
         _tray = new TrayNotifier(MailPoller);

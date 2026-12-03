@@ -4,6 +4,45 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-03-002 — Moved or deleted mail stayed in the local cache under its old folder
+
+**Area:** `Search/SqliteMessageCache.cs` · `Search/IMessageCache.cs` · `MainViewModel` · `App.xaml.cs`
+**Status:** ✅ Fixed
+**Priority:** P2
+
+**Symptom**
+- After "Not spam" moved Jacob Ewing's email from All Spam/TGEA to the Inbox (2026-12-02), cache.db still listed it in TGEA. Stale rows show in a folder's instant pre-paint (until the live list replaces it) and in search results that point at the wrong folder.
+
+**Replicate**
+1. Move a message (or let a rule / the spam filter / another program move it).
+2. Open the old folder → for a moment the message is still there; search still finds it in the old folder.
+
+**Root cause**
+- The cache only ever upserted envelopes. Nothing removed rows for mail that had left a folder.
+
+**Tried**
+- Nothing — fixed on first attempt.
+
+**Fix**
+- `PruneFolderAsync(account, folder, presentUids, complete)`: after a fresh server listing, delete the folder's cached rows that weren't listed. A partial listing (newest N) only judges UIDs from its lowest one up; a complete one judges all. FTS rows follow via the existing delete trigger.
+- Called after opening a folder (complete when fewer than the 200 asked for came back) and after every Inbox poll (partial).
+- `RemoveAsync` drops the row at once when the user moves, deletes, archives or marks spam/not spam; Empty folder clears the folder's rows.
+- Tests: `MessageCachePruneTests` (5) on a temp database.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Search/SqliteMessageCache.cs` (Rev 4)
+- `src/GreatEmailApp.Core/Search/IMessageCache.cs` (Rev 3)
+- `src/GreatEmailApp/ViewModels/MainViewModel.cs` (Rev 19)
+- `src/GreatEmailApp/App.xaml.cs` (Rev 17)
+
+**Rulebook**
+- None.
+
+**Session:** 2026-12-03
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-03-001 — Rules and the spam filter raced on every new message (P2-1e)
 
 **Area:** `Rules/RulesEngine.cs` · `Rules/IRulesEngine.cs` · `Spam/SpamFilterEngine.cs` · `App.xaml.cs`

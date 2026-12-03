@@ -1,6 +1,6 @@
 // FILE: src/GreatEmailApp.Core/Search/IMessageCache.cs
-// Created: 2026-04-30 | Revised: 2026-05-13 | Rev: 2
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 3
+// Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Services;
@@ -29,6 +29,20 @@ public interface IMessageCache
     /// </summary>
     Task<Result<bool>> UpsertEnvelopesAsync(string accountId, string accountEmail, string folderPath,
         IEnumerable<Message> messages, CancellationToken ct = default);
+
+    /// <summary>
+    /// Drop cached rows for a folder that a fresh server listing shows are gone
+    /// (moved or deleted, here or in another program). <paramref name="present"/>
+    /// = the UIDs the listing returned. <paramref name="complete"/> = the listing
+    /// covered the whole folder; otherwise only rows from its lowest UID up are
+    /// judged (older ones may simply be beyond the listing's limit). Returns
+    /// the number of rows removed.
+    /// </summary>
+    Task<Result<int>> PruneFolderAsync(string accountId, string folderPath,
+        IReadOnlyCollection<uint> present, bool complete, CancellationToken ct = default);
+
+    /// <summary>Drop one cached row — the user just moved or deleted that message.</summary>
+    Task<Result<int>> RemoveAsync(string accountId, string folderPath, uint uid, CancellationToken ct = default);
 
     /// <summary>Persist a message body so future searches can find on body text.</summary>
     Task<Result<bool>> UpsertBodyAsync(string accountId, string folderPath, uint uid,
