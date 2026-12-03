@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/ComposeViewModel.cs
-// Created: 2026-04-30 | Revised: 2026-12-02 | Rev: 3
+// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -455,7 +455,39 @@ public partial class ComposeViewModel : ObservableObject
 
     public void SaveAsDraft()
     {
-        var draft = new Draft
+        var draft = BuildDraft();
+        _drafts.Save(draft);
+        _autoSaver.MarkUserSaved(draft);
+        HasUnsavedChanges = false;
+        StatusMessage = $"Draft saved at {DateTime.Now:t}.";
+    }
+
+    // ----- Auto-save (P2-4) — bookkeeping in Core's DraftAutoSaver ----- //
+
+    private DraftAutoSaver? _autoSaverField;
+    private DraftAutoSaver _autoSaver => _autoSaverField ??= new DraftAutoSaver(_drafts);
+
+    /// <summary>
+    /// Called every 30 s by the compose window: write the draft if anything
+    /// changed since the last write, so a crash or power cut loses at most
+    /// that much. Unlike Save it leaves <see cref="HasUnsavedChanges"/> set,
+    /// so closing still asks. Returns true if it wrote.
+    /// </summary>
+    public bool AutoSave()
+    {
+        if (IsSending || !HasContent || !HasUnsavedChanges) return false;
+        if (!_autoSaver.TryAutoSave(BuildDraft())) return false;
+        StatusMessage = $"Draft auto-saved at {DateTime.Now:t}.";
+        return true;
+    }
+
+    /// <summary>"Don't save" on close: undo auto-saves (restore the user's last
+    /// saved draft, or remove a draft they never saved).</summary>
+    public void DiscardUnsavedChanges() => _autoSaver.DiscardUnsaved(DraftId);
+
+    private Draft BuildDraft()
+    {
+        return new Draft
         {
             Id = DraftId,
             AccountId = FromAccount?.Id ?? "",
@@ -467,11 +499,9 @@ public partial class ComposeViewModel : ObservableObject
             BodyText = BodyText ?? "",
             InReplyToMessageId = InReplyToMessageId,
             AttachmentPaths = Attachments.Select(a => a.FilePath).ToList(),
+            CreatedAt = _autoSaver.CreatedAt ?? DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
-        _drafts.Save(draft);
-        HasUnsavedChanges = false;
-        StatusMessage = $"Draft saved at {DateTime.Now:t}.";
     }
 
     /// <summary>Populate this VM from an existing Draft row.</summary>
@@ -508,6 +538,7 @@ public partial class ComposeViewModel : ObservableObject
         }
         // Just-loaded matches what's on disk → no unsaved changes.
         HasUnsavedChanges = false;
+        _autoSaver.MarkUserSaved(d);
     }
 
     /// <summary>Remove this compose session's draft row, if any.</summary>

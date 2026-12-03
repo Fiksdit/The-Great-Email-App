@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/Views/ComposeWindow.xaml.cs
-// Created: 2026-04-30 | Revised: 2026-11-27 | Rev: 3
+// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System;
@@ -44,6 +44,29 @@ public partial class ComposeWindow : Window
             if (ev.PropertyName == nameof(ComposeViewModel.IsSending) && vm.IsSending)
                 await CaptureBodyAsync();
         };
+
+        // P2-4: auto-save the draft every 30 s while composing, so a crash or
+        // power cut loses at most that much. Closing still asks as before.
+        _autoSave = new System.Windows.Threading.DispatcherTimer { Interval = AutoSaveInterval };
+        _autoSave.Tick += async (_, _) => await AutoSaveTickAsync();
+        Loaded += (_, _) => _autoSave.Start();
+        Closed += (_, _) => _autoSave.Stop();
+    }
+
+    public static readonly TimeSpan AutoSaveInterval = TimeSpan.FromSeconds(30);
+    private readonly System.Windows.Threading.DispatcherTimer _autoSave;
+    private bool _autoSaving;
+
+    private async Task AutoSaveTickAsync()
+    {
+        if (_autoSaving || _closeConfirmed) return;
+        _autoSaving = true;
+        try
+        {
+            await CaptureBodyAsync(); // the editor also pushes on every change; this is belt and braces
+            _vm.AutoSave();
+        }
+        finally { _autoSaving = false; }
     }
 
     private void BootstrapEditor()
@@ -167,12 +190,13 @@ public partial class ComposeWindow : Window
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (r == MessageBoxResult.Cancel) return;       // stays open
         if (r == MessageBoxResult.Yes) _vm.SaveAsDraft();
-        else _vm.DeleteDraft();
+        else _vm.DiscardUnsavedChanges(); // undoes auto-saves; keeps a draft saved earlier
         CloseForReal();
     }
 
     private void CloseForReal()
     {
+        _autoSave.Stop();
         _closeConfirmed = true;
         Close();
     }

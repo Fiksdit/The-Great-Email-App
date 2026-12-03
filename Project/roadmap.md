@@ -101,7 +101,7 @@ Core email workflow that makes the app actually usable.
 | P2-1f | Single-instance app guard | ✅ DONE 2026-12-02 (FIX-2026-12-02-001) | A second launch (e.g. clicking the taskbar icon while open) starts a second process sharing the same state dir; it came up signed out with no accounts on 2026-11-21. Second launch should focus the existing window instead. |
 | P2-2 | Signatures (per account, per reply-vs-new) | 📋 PLANNED | |
 | P2-3 | Conversation view (threading) | 📋 PLANNED | |
-| P2-4 | Drafts auto-save | 📋 PLANNED | |
+| P2-4 | Drafts auto-save | ✅ DONE 2026-12-03 | Compose auto-saves every 30 s when something changed (`DraftAutoSaver`). Closing still asks; "No" undoes auto-saves (restores the last saved draft, or removes a never-saved one). Not yet checked on screen. |
 | P2-5 | Address book / contacts | 📋 PLANNED | |
 | P2-6 | Print preview + print | 📋 PLANNED | |
 | P2-7 | Import from .pst / .mbox | 📋 PLANNED | |
@@ -266,6 +266,7 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 - Sent mail shows **who it went to** ("To: …") in the list instead of your own name.
 - Spam rules now also **clean up your server's spam folders**, not just the Inbox.
 - Settings → Spam shows **what the filter has caught**, by kind, plus the latest catches.
+- Emails you are writing are **saved automatically every 30 seconds**, so a crash or power cut can't lose them.
 
 **Bug fixes**
 - Fixed: opening the app a second time started a second copy; it now brings the open window forward.

@@ -1,5 +1,5 @@
 // FILE: tests/GreatEmailApp.Tests/Fakes.cs
-// Created: 2026-12-03 | Revised: 2026-12-03 | Rev: 1
+// Created: 2026-12-03 | Revised: 2026-12-03 | Rev: 2
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // In-memory stand-ins for the stores and the IMAP service, so tests never
@@ -107,4 +107,14 @@ internal sealed class MemRulesStore : GreatEmailApp.Core.Services.IRulesStore
     public IReadOnlyDictionary<string, DateTimeOffset> LoadDeleted() => new Dictionary<string, DateTimeOffset>();
     public void SaveDeleted(IReadOnlyDictionary<string, DateTimeOffset> deleted) { }
     public event EventHandler? Saved { add { } remove { } }
+}
+
+internal sealed class MemDraftStore : IDraftStore
+{
+    public Dictionary<string, Draft> Drafts { get; } = new();
+    public int Saves;
+    public IReadOnlyList<Draft> LoadAll() => Drafts.Values.ToList();
+    public void Save(Draft draft) { Drafts[draft.Id] = draft; Saves++; }
+    public void Delete(string id) => Drafts.Remove(id);
+    public event EventHandler? Changed { add { } remove { } }
 }
