@@ -13,6 +13,18 @@ This skill exists because AI sessions start blank. Without this checklist the AI
 
 ---
 
+## Step 000: Name the Session
+
+First thing, rename this session so the owner can tell at a glance which day it started:
+
+- Title format: `Preflight TGEA M/D` — today's month and day, no leading zeros (e.g. `Preflight TGEA 12/3`, `Preflight TGEA 1/15`).
+- Use the session-title tool (`mcp__ccd_session_mgmt__set_session_title`; load it with ToolSearch if it's deferred). Use today's date from the environment, not a remembered one.
+- If the tool isn't available (e.g. plain CLI), say so in one line and carry on.
+
+**Output:** "Session named: Preflight TGEA M/D."
+
+---
+
 ## Step 00: New-PC Setup (run once per machine)
 
 Skip if `dotnet --list-sdks` already shows an 8.0.x SDK. Otherwise this is the bootstrap to make the repo buildable on a fresh Windows box.
