@@ -39,7 +39,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - None.
 
 **Session:** 2026-12-03
-**Commit:** _pending_
+**Commit:** 1f59718
 
 ---
 
@@ -77,7 +77,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - None.
 
 **Session:** 2026-12-03
-**Commit:** _pending_
+**Commit:** c7f6f7e
 
 ---
 
@@ -111,7 +111,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - None. Older clients still see the list as one value and skip rule 7, same as before.
 
 **Session:** 2026-12-02
-**Commit:** _pending_
+**Commit:** 68e0d9c
 
 ---
 
@@ -150,7 +150,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - None. Known downside accepted by owner: replying to an unsubscribe address trusts it.
 
 **Session:** 2026-12-02
-**Commit:** _pending_
+**Commit:** 68e0d9c
 
 ---
 
@@ -186,7 +186,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - None.
 
 **Session:** 2026-12-02
-**Commit:** _pending_
+**Commit:** 68e0d9c
 
 ---
 
@@ -224,7 +224,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - §8 KI-1 closed. With `StartupUri`, leaving from `OnStartup` needs `Environment.Exit`, not `Shutdown()`.
 
 **Session:** 2026-12-02
-**Commit:** _pending_
+**Commit:** 43352fc
 
 ---
 

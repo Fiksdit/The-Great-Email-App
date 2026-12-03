@@ -1,5 +1,5 @@
 # The Great Email App — Master Roadmap
-**Created:** 2026-04-29 | **Updated:** 2026-11-29
+**Created:** 2026-04-29 | **Updated:** 2026-12-03
 **Stack:** WPF + .NET 8 (C#) + MailKit + SQLite + Firebase
 **Owner:** James Reed (coolman0804@outlook.com)
 **Vision:** A clean, fast, native-Windows IMAP email client with Outlook's familiar ribbon UX, dark/light theming, and Firebase-backed settings sync across multiple PCs.
@@ -371,6 +371,15 @@ Internal milestone log — feature ships rolled into the master roadmap. The cus
 
 | ID | Feature | Shipped | Notes |
 |----|---------|---------|-------|
+| P2-2 (plain) | Plain-text signatures per account, synced | 2026-12-03 (pending release) | `Services/Signatures.cs`; Account.SignatureNew/Reply in both account DTOs. HTML signatures still to do. |
+| P2-4 | Draft auto-save every 30 s | 2026-12-03 (pending release) | `DraftAutoSaver`; close still asks, No undoes auto-saves. Checked on screen. |
+| P1-16 (Phase 5) | Spam stats in Settings → Spam | 2026-12-03 (pending release) | `SpamStatsStore` (spam-stats.json, local). Checked on screen. |
+| — | Cache prunes moved/deleted mail | 2026-12-03 (pending release) | FIX-2026-12-03-002. |
+| P2-1d | Spam rules sweep the spam folders | 2026-12-03 (pending release) | `RulesEngine.SweepSpamFoldersAsync`, every 30 min; first run removed ~180 junk-TLD messages. |
+| P2-1e | Rules run before the spam filter | 2026-12-03 (pending release) | `IRulesEngine.PollProcessed`. FIX-2026-12-03-001. |
+| P2-TD-8 | xUnit test project | 2026-12-03 | `tests/GreatEmailApp.Tests`, 76 tests, Core only. |
+| P1-16 (brand) | Brand impersonation, self-spoof, auto-trust recipients, rule contains-lists | 2026-12-02 (pending release) | FIX-2026-12-02-002..004. |
+| P2-1f | Single-instance guard; Sent list shows "To:" | 2026-12-02 (pending release) | FIX-2026-12-02-001; `MessageViewModel.ListName`. |
 | P1-3 (marks) | Priority vs Flagged marks, all-folders views + cache, priority tray alert | 2026-11-27 (pending release) | `MailMarks`, `MarkedMailCache` (marked-mail.json, 15-min background refresh), `SetMarkBulkAsync`, rule action `Flag` + Value "priority". FIX-2026-11-27-001..004. |
 | P1-1 / P1-2 | Compose fixes: Send closes, To focus, Forward attachments | 2026-11-27 (pending release) | FIX-2026-11-27-005/006. |
 | P1-16 (review) | Spam review log for manual Mark-as-spam | 2026-11-27 (pending release) | `SpamFilterEngine.Explain` + `spam-review.jsonl`. |

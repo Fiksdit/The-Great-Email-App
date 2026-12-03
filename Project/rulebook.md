@@ -1,6 +1,6 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 4
-**Updated:** 2026-11-29
+**Version:** 1.0 · Revision 5
+**Updated:** 2026-12-03
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
 **Owner:** James Reed (coolman0804@outlook.com)
@@ -520,3 +520,7 @@ Any deviation from §18 needs an entry in the Decision Log of `roadmap.md` plus 
 | 2026-11-27 | Don't reuse IsBusy for a view's own loading state | A shared `IsBusy` gets cleared by unrelated work (folder load), so an all-folders search showed "No flagged" while still running. Give long-running views their own loading flag and only show the empty state after that search completes. |
 | 2026-11-27 | Bulk IMAP cleanup | For mass moves use `folder.MoveToAsync(uids, dest)` in chunks of ~500 over one connection; always dry-run to a plan file first and move to Trash (recoverable), never expunge. Don't trust server `SEARCH FROM` for full addresses on Dovecot — fetch envelopes and match client-side. |
 | 2026-11-27 | CRLF files and shell edits | Many source files are CRLF. Multi-line perl/sed substitutions silently fail to match on them — use the Edit tool for anything spanning lines, and verify the diff. |
+| 2026-12-03 | Tests reference Core only | `tests/GreatEmailApp.Tests` must not reference the WPF app project: the running Debug app locks `src/GreatEmailApp/bin`, so `dotnet test` fails whenever the app is open. Put testable logic in Core (e.g. `DraftAutoSaver`, `Signatures`) and keep view models thin. To compile-check the app while it runs, build it into a scratch folder with `-o`. |
+| 2026-12-03 | Break it once to trust a test | After writing tests for a fix, revert the fix for one run and confirm they fail (done for the contains-list and rules-then-spam fixes), then restore it. A suite that passes first time proves nothing until it has failed. |
+| 2026-12-03 | Account fields have two DTOs | A new `Account` property only persists and syncs if it is added to BOTH `JsonAccountStore.AccountDto` and `FirestoreSyncService.SyncAccountDto`, as an optional trailing parameter (`= null`) so older files and cloud docs still load. An older build that saves accounts drops the field — ship to every PC together. |
+| 2026-12-03 | Dry-run before automated bulk deletes | Before turning on anything that deletes permanently in bulk (the spam-folder sweep), run a read-only dry run against the real mailboxes, show the owner the count and samples, and wait for their OK before the build that does it runs. The first sweep removed ~180 messages; the dry run confirmed all were spam. |
