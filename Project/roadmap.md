@@ -1,5 +1,5 @@
 # The Great Email App — Master Roadmap
-**Created:** 2026-04-29 | **Updated:** 2026-12-03
+**Created:** 2026-04-29 | **Updated:** 2026-12-04
 **Stack:** WPF + .NET 8 (C#) + MailKit + SQLite + Firebase
 **Owner:** James Reed (coolman0804@outlook.com)
 **Vision:** A clean, fast, native-Windows IMAP email client with Outlook's familiar ribbon UX, dark/light theming, and Firebase-backed settings sync across multiple PCs.
@@ -256,7 +256,7 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
 
-### Unreleased (next: v0.14.0)
+### v0.14.0 — 2026-12-04
 **What's new**
 - **Priority and Flagged views** for all folders, opening instantly. Rules can mark mail as Priority (with an immediate tray alert), separate from your own "flag for review" flags. Click a flag or priority marker in the list to clear it; Clear all in each view.
 - Forward now includes the original attachments.

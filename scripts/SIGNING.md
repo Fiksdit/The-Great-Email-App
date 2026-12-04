@@ -31,6 +31,23 @@ app that needs to sign. If you've already done this for any other
 > tooling. First-ever successful sign was TGFO.App.exe on 2026-05-28
 > 18:12 — see TGFO commit `e0ee7bb` for the SHA-256 + signed-at timestamp.
 
+> **⚠️ signtool hangs with no output? The Azure sign-in has expired (found 2026-12-04, v0.14.0).**
+> Azure drops the CLI's refresh token after **90 days unused**
+> (`AADSTS700082`). `az account show` still succeeds from the cached
+> account, so `release.ps1`'s "already authenticated" check passes and
+> `signtool sign` then waits forever for a token. Check before signing:
+>
+> ```powershell
+> az account get-access-token --resource https://codesigning.azure.net --tenant a907e5a2-c0fe-4581-b73d-70c3fcbefd79 --query expiresOn -o tsv
+> ```
+>
+> If that errors, sign in again (opens a Windows account dialog — check
+> the taskbar if you don't see it), then rerun `release.ps1`:
+>
+> ```powershell
+> az login --tenant a907e5a2-c0fe-4581-b73d-70c3fcbefd79 --scope "https://codesigning.azure.net/.default"
+> ```
+
 ## First-time per-Azure-account setup (one-time per signing identity)
 
 The first user to sign with a given Azure account against the
