@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/IImapService.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 4
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: MarkAllSeenAsync.
 
 using GreatEmailApp.Core.Models;
 
@@ -31,6 +32,13 @@ public interface IImapService
     /// <summary>Add or remove the \Seen flag.</summary>
     Task<Result<bool>> SetSeenAsync(Account account, string password,
         string folderFullPath, uint uid, bool seen, CancellationToken ct = default);
+
+    /// <summary>
+    /// Mark every unread message in the folder read, on the server, in one
+    /// connection (SEARCH UNSEEN + STORE \Seen). Returns how many it marked.
+    /// </summary>
+    Task<Result<int>> MarkAllSeenAsync(Account account, string password,
+        string folderFullPath, CancellationToken ct = default);
 
     /// <summary>Add or remove the \Flagged flag.</summary>
     Task<Result<bool>> SetFlaggedAsync(Account account, string password,

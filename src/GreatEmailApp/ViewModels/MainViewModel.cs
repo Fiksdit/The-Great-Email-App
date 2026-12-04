@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 19
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 20
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 20: MoveToFolder refuses a folder in another account (drag-and-drop can reach one).
+// Also: Mark all as read is one server command for the whole folder (MarkAllSeenAsync).
 
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -1341,6 +1343,13 @@ public partial class MainViewModel : ObservableObject
         if (creds is null) return;
         if (!uint.TryParse(m.Model.Id, out var uid)) return;
         if (m.Model.FolderId == f.Model.FullPath) return;
+        // Drag-and-drop can reach any account's folder: a same-named path in the
+        // wrong account would be a silent wrong move. IMAP can't move across accounts.
+        if (!string.IsNullOrEmpty(f.Model.AccountId) && f.Model.AccountId != m.Model.AccountId)
+        {
+            StatusMessage = "Can't move mail between accounts.";
+            return;
+        }
 
         StatusMessage = $"Moving to {f.Name}…";
         var res = await _imap.MoveToFolderAsync(account, creds.Value.Password,
@@ -1366,14 +1375,31 @@ public partial class MainViewModel : ObservableObject
         if (folder is null || folder.UnreadCount == 0) return;
         if (string.IsNullOrEmpty(folder.Model.FullPath)) return;
 
-        // Walk the currently loaded message list and mark each unread one.
-        // NOTE: doesn't touch messages that are on the server but not loaded
-        // (the §14 fetch limit is 200). A full server-side STORE on all uids
-        // lands when we add the SQLite cache.
-        var unread = Messages.Where(m => m.Unread && m.Model.FolderId == folder.Model.FullPath).ToList();
-        foreach (var m in unread)
-            await SetReadStateAsync(m, seen: true, silent: true);
-        StatusMessage = $"{folder.Name}: {unread.Count} message(s) marked read.";
+        // 2026-12-04: one server command for the whole folder (SEARCH UNSEEN +
+        // STORE \Seen) — was one connection per loaded message, which was slow
+        // and skipped anything past the 200 loaded.
+        var account = Accounts.FirstOrDefault(a => a.Model.Id == folder.Model.AccountId)?.Model;
+        if (account is null) return;
+        var creds = _creds.Read(account.Id);
+        if (creds is null) return;
+
+        StatusMessage = $"{folder.Name}: marking all as read…";
+        var res = await _imap.MarkAllSeenAsync(account, creds.Value.Password, folder.Model.FullPath);
+        if (res is Result<int>.Ok ok)
+        {
+            foreach (var m in Messages.Where(m => m.Unread && m.Model.FolderId == folder.Model.FullPath).ToList())
+            {
+                m.Model.Unread = false;
+                m.OnReadStateChanged();
+            }
+            folder.Model.UnreadCount = 0;
+            folder.OnUnreadChanged();
+            StatusMessage = $"{folder.Name}: {ok.Value} message(s) marked read.";
+        }
+        else
+        {
+            StatusMessage = $"Couldn't mark {folder.Name} read: {res.AsError}";
+        }
     }
 
     [RelayCommand]

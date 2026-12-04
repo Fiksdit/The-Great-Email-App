@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamLearningModel.cs
-// Created: 2026-11-21 | Revised: 2026-11-25 | Rev: 2
+// Created: 2026-11-21 | Revised: 2026-12-04 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 3: tokens come from SpamText.CleanPreview (HTML previews were tag soup);
+// TokenizerVersion makes a model trained the old way retrain itself.
 //
 // Learning spam filter (naive Bayes over message tokens). Learns which words,
 // sender domains and domain extensions show up in the user's spam vs. the mail
@@ -32,6 +34,15 @@ public sealed class SpamLearningModel
     public Dictionary<string, int> HamCounts { get; set; } = new();
     public DateTimeOffset? TrainedAt { get; set; }
 
+    /// <summary>
+    /// Which Tokenize the counts came from. A model saved by an older version
+    /// (missing = 0) loads untrained, so the engine retrains it from the folders.
+    /// Bump whenever Tokenize changes what it emits.
+    /// </summary>
+    public int TokenizerVersion { get; set; }
+
+    public const int CurrentTokenizerVersion = 2; // 2 = cleaned previews (2026-12-04)
+
     private readonly object _lock = new();
     private static readonly Regex NonWord = new(@"[^a-z0-9'$%]+", RegexOptions.Compiled);
 
@@ -51,7 +62,7 @@ public sealed class SpamLearningModel
     public static HashSet<string> Tokenize(Message m, IReadOnlySet<string> ownDomains)
     {
         var tokens = new HashSet<string>(StringComparer.Ordinal);
-        var text = NonWord.Replace($"{m.Subject} {m.Preview} {m.Sender}".ToLowerInvariant(), " ");
+        var text = NonWord.Replace($"{m.Subject} {SpamText.CleanPreview(m.Preview)} {m.Sender}".ToLowerInvariant(), " ");
         foreach (var w in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             if (w.Length is >= 3 and <= 20) tokens.Add(w);
 
@@ -65,6 +76,10 @@ public sealed class SpamLearningModel
             if (!ownDomains.Contains(domain)) tokens.Add("dom:" + domain);
         }
         if (SpamFilter.CountLookAlikeWords(m) > 0) tokens.Add("feat:lookalike");
+        // The preview arrived as HTML: true of 37% of the owner's good mail but
+        // 2% of spam, so it's a real signal — kept as one token now that the
+        // tags themselves are stripped (dropping it doubled false alarms, 49 -> 93).
+        if (SpamText.LooksLikeHtml(m.Preview)) tokens.Add("feat:htmlpreview");
         return tokens;
     }
 
@@ -128,7 +143,7 @@ public sealed class SpamLearningModel
 
     public void MarkTrained()
     {
-        lock (_lock) TrainedAt = DateTimeOffset.UtcNow;
+        lock (_lock) { TrainedAt = DateTimeOffset.UtcNow; TokenizerVersion = CurrentTokenizerVersion; }
     }
 
     /// <summary>Atomically replace this model's counts with a freshly trained one's.</summary>
@@ -141,6 +156,7 @@ public sealed class SpamLearningModel
             SpamCounts = new Dictionary<string, int>(trained.SpamCounts);
             HamCounts = new Dictionary<string, int>(trained.HamCounts);
             TrainedAt = DateTimeOffset.UtcNow;
+            TokenizerVersion = CurrentTokenizerVersion;
         }
     }
 
@@ -153,7 +169,13 @@ public sealed class SpamLearningModel
         try
         {
             if (File.Exists(path))
-                return JsonSerializer.Deserialize<SpamLearningModel>(File.ReadAllText(path)) ?? new();
+            {
+                var m = JsonSerializer.Deserialize<SpamLearningModel>(File.ReadAllText(path)) ?? new();
+                // Trained with an older Tokenize: its counts don't match what Score
+                // now looks up. Forget them; the engine retrains on next start/poll.
+                if (m.TokenizerVersion < CurrentTokenizerVersion) m.Reset();
+                return m;
+            }
         }
         catch (Exception ex)
         {

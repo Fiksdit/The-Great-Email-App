@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Services/ThemeManager.cs
-// Created: 2026-04-29 | Revised: 2026-04-29 | Rev: 1
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 2
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 2: IsDark (resolved theme) for the reading pane's email colours.
 
 using System;
 using System.Windows;
@@ -17,6 +18,9 @@ namespace GreatEmailApp.Services;
 public sealed class ThemeManager
 {
     public AppTheme CurrentTheme { get; private set; } = AppTheme.Dark;
+
+    /// <summary>The theme actually showing (System resolved to Dark or Light). Read by MessageBodyView.</summary>
+    public bool IsDark { get; private set; } = true;
     public string CurrentAccent { get; private set; } = "#3A6FF8";
 
     public event EventHandler? ThemeChanged;
@@ -52,6 +56,7 @@ public sealed class ThemeManager
         merged.Insert(insertAt, newDict);
 
         CurrentTheme = theme;
+        IsDark = resolved == AppTheme.Dark;
         CurrentAccent = accentHex;
         ApplyAccent(accentHex);
 

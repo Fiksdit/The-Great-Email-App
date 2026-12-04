@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/MailList.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-11-27 | Rev: 11
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 12
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 12: drag a message row onto a sidebar folder to move it (P1-4b).
 
 using System.Collections.Generic;
 using System.Linq;
@@ -47,6 +48,45 @@ public partial class MailList : UserControl
         {
             vm.SelectMessageCommand.Execute(msg);
         }
+    }
+
+    // ----- Drag a message onto a sidebar folder to move it (P1-4b) ----- //
+
+    /// <summary>Drag data format for a dragged message; Sidebar's folder rows accept it.</summary>
+    public const string MessageDragFormat = "GreatEmailApp.MessageViewModel";
+
+    private Point? _dragStart;
+    private MessageViewModel? _dragCandidate;
+
+    private void Row_DragStart(object sender, MouseButtonEventArgs e)
+    {
+        // Preview + not Handled: only remembers where the press began, so the
+        // normal click (Row_Click → select) still runs.
+        if (sender is FrameworkElement fe && fe.Tag is MessageViewModel msg)
+        {
+            _dragStart = e.GetPosition(this);
+            _dragCandidate = msg;
+        }
+    }
+
+    private void Row_DragMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragStart is null || _dragCandidate is null)
+        {
+            _dragStart = null;
+            return;
+        }
+        var d = e.GetPosition(this) - _dragStart.Value;
+        // System drag thresholds, so a slightly shaky click never turns into a drag.
+        if (System.Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance
+            && System.Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var msg = _dragCandidate;
+        _dragStart = null;
+        _dragCandidate = null;
+        // Blocks until the drop (or cancel); the folder row runs the move.
+        DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(MessageDragFormat, msg), DragDropEffects.Move);
     }
 
     private void Row_RightClick(object sender, MouseButtonEventArgs e)

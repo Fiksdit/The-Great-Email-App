@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Models/AppSettings.cs
-// Created: 2026-04-29 | Revised: 2026-05-15 | Rev: 3
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 4
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 4: MarkReadDelaySeconds defaults to 0 (mark read immediately).
 
 namespace GreatEmailApp.Core.Models;
 
@@ -50,7 +51,7 @@ public sealed class AppSettings
     public bool AllowRemoteImages { get; set; } = false;
     /// <summary>Wait this many seconds before marking a message as read after
     /// it's selected. 0 = mark immediately; -1 = never auto-mark.</summary>
-    public int MarkReadDelaySeconds { get; set; } = 2;
+    public int MarkReadDelaySeconds { get; set; } = 0; // 2026-12-04: instant by default (owner preference); was 2
 
     // Send / Receive
     /// <summary>Auto Send/Receive interval in minutes. 0 = manual only.

@@ -4,6 +4,82 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-04-002 — "Mark all as read" was slow and skipped mail past the newest 200
+
+**Area:** `Services/ImapService.cs` · `Services/IImapService.cs` · `MainViewModel` · `Controls/MailList.xaml`
+**Status:** ✅ Fixed
+**Priority:** P2
+
+**Symptom**
+- Folder right-click → Mark all as read opened one IMAP connection per unread message, so a big folder took a long time. It also only touched the messages loaded in the list (the §14 200 limit); older unread mail stayed unread on the server.
+
+**Replicate**
+1. Open a folder with more than 200 messages and many unread.
+2. Right-click → Mark all as read → slow, and the sidebar count comes back above 0 after the next refresh.
+
+**Root cause**
+- `MarkFolderReadAsync` looped `SetReadStateAsync` over the loaded `Messages`.
+
+**Tried**
+- Nothing — fixed on first attempt.
+
+**Fix**
+- `ImapService.MarkAllSeenAsync`: one connection, `SEARCH UNSEEN`, then `STORE +\Seen` in chunks of 500. The VM marks the loaded rows read and sets the folder count to 0.
+- A "Mark all read" button in the mail-list header for the open folder (shown while it has unread mail).
+- Same session: `MarkReadDelaySeconds` now defaults to 0 (instant), at the owner's request. The setting already existed in Settings.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Services/ImapService.cs` (Rev 9)
+- `src/GreatEmailApp.Core/Services/IImapService.cs` (Rev 5)
+- `src/GreatEmailApp/ViewModels/MainViewModel.cs` (Rev 20)
+- `src/GreatEmailApp/Controls/MailList.xaml` (Rev 9)
+- `src/GreatEmailApp.Core/Models/AppSettings.cs` (Rev 4)
+
+**Rulebook**
+- None.
+
+**Session:** 2026-12-04
+**Commit:** (this commit)
+
+---
+
+## FIX-2026-12-04-001 — Dark mode: emails that set their own text colour showed black text on the dark page
+
+**Area:** `Controls/MessageBodyView.xaml.cs` · `Services/EmailDarkMode.cs` (new) · `Services/ThemeManager.cs`
+**Status:** ✅ Fixed
+**Priority:** P2
+
+**Symptom**
+- The nightly Daily Report (jreed@fiksdit.com) showed near-black text on the reading pane's near-black background. Outlook showed it fine.
+
+**Replicate**
+1. Dark theme. Open any HTML email with an inline dark text colour (the Daily Report uses `color:#111`).
+2. The text is nearly invisible.
+
+**Root cause**
+- The reading pane always wrapped email in a fixed dark style (page `#1f1f1f`, default text light) but left the email's own inline colours alone. Outlook's dark mode rewrites them; ours didn't. The light theme also got the dark page.
+
+**Tried**
+- First version judged backgrounds by HSL lightness, which darkened saturated button colours (`#3a6ff8`); switched to perceived brightness (caught by a unit test before shipping).
+
+**Fix**
+- `EmailDarkMode.Adapt`: rewrites colours in `style=""`, `<style>` blocks and legacy `color=`/`bgcolor=` attributes. Text below 4.5:1 contrast on the page is lightened keeping its hue; light backgrounds (brightness > 0.4) are darkened, white → page colour. `url(...)` and body text untouched.
+- Light theme shows email on white without rewriting. The open message re-renders on theme change (`ThemeManager.IsDark`).
+- Tests: `EmailDarkModeTests` (8).
+
+**Files changed**
+- `src/GreatEmailApp.Core/Services/EmailDarkMode.cs` (Rev 1, new)
+- `src/GreatEmailApp/Controls/MessageBodyView.xaml.cs` (Rev 5)
+- `src/GreatEmailApp/Services/ThemeManager.cs` (Rev 2)
+
+**Rulebook**
+- None.
+
+**Session:** 2026-12-04
+**Commit:** (this commit)
+
+---
+
 ## FIX-2026-12-03-002 — Moved or deleted mail stayed in the local cache under its old folder
 
 **Area:** `Search/SqliteMessageCache.cs` · `Search/IMessageCache.cs` · `MainViewModel` · `App.xaml.cs`

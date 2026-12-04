@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 10
+// Created: 2026-05-15 | Revised: 2026-12-04 | Rev: 11
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 11: passes a SpamContext (own addresses, Sent-mail name words, known
+// companies) to the filter; brand-in-text catches count as the Brand layer.
 //
 // Orchestrates the spam filter. Classifies each polled message and acts on
 // Spam verdicts by setting \Seen then moving to SpamFilterConfig.DestinationFolder
@@ -126,6 +128,10 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     /// Learning-filter verdict. Trusted senders are never flagged; the model
     /// only judges once it has enough examples of both kinds.
     /// </summary>
+    // NOTE 2026-12-04: tried halving this bar when the sender name doesn't match
+    // the address. On the owner's mail it caught 2 more of 853 spam but flagged
+    // 24 more of 10,943 good messages (mostly NWIDA marketing), so the name
+    // check only adds to the keyword score.
     private bool IsLearnedSpam(Message msg, SpamFilterConfig config, IReadOnlySet<string> own)
     {
         if (!config.LearningEnabled) return false;
@@ -135,17 +141,17 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         return score is double s && s > config.LearningThreshold;
     }
 
-    // Shared mailbox providers: one trusted gmail.com friend says nothing about
-    // the next gmail.com sender, so these never count as a known company domain.
-    private static readonly HashSet<string> SharedMailDomains = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>What the filter needs to know about the user (own addresses, names, known companies).</summary>
+    internal SpamContext BuildContext(SpamFilterConfig config, IReadOnlySet<string> own)
     {
-        "gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "rocketmail.com",
-        "outlook.com", "hotmail.com", "live.com", "msn.com", "passport.com",
-        "aol.com", "icloud.com", "me.com", "mac.com", "protonmail.com", "proton.me",
-        "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "yandex.com",
-        "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "bellsouth.net",
-        "cox.net", "charter.net", "earthlink.net", "fastmail.com", "hey.com",
-    };
+        var addresses = _accounts.LoadAll()
+            .Select(a => (a.EmailAddress ?? "").Trim().ToLowerInvariant())
+            .Where(a => a.Length > 0)
+            .ToHashSet();
+        var names = new HashSet<string>(_ownNameWords.Keys, StringComparer.OrdinalIgnoreCase);
+        return new SpamContext(addresses, own, names,
+            domain => IsKnownCorrespondentDomain("x@" + domain, config, own, _model));
+    }
 
     /// <summary>
     /// FIX-2026-11-25-001: the learning filter judged a reply from a new
@@ -164,7 +170,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         var at = e.LastIndexOf('@');
         if (at <= 0 || at == e.Length - 1) return false;
         var domain = e[(at + 1)..];
-        if (ownDomains.Contains(domain) || SharedMailDomains.Contains(domain)) return false;
+        if (ownDomains.Contains(domain) || SpamFilter.SharedMailDomains.Contains(domain)) return false;
 
         // Someone at this domain is trusted (an address, or the domain itself).
         foreach (var entry in config.TrustedSenders)
@@ -190,8 +196,9 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     {
         var config = _configStore.Load();
         var own = OwnDomains();
-        var verdict = _filter.Classify(msg, config);
+        var verdict = _filter.Classify(msg, config, BuildContext(config, own));
         var learned = _model.Score(msg, own);
+        var learnBar = config.LearningThreshold;
         var trusted = SpamFilter.IsTrustedSender(msg.SenderEmail, config);
         var known = IsKnownCorrespondentDomain(msg.SenderEmail, config, own, _model);
 
@@ -203,11 +210,11 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             why.Add($"keyword score {verdict.Score} is below the spam threshold");
         if (!config.LearningEnabled) why.Add("learning filter is turned off");
         else if (learned is null) why.Add("learning filter isn't trained yet");
-        else if (learned <= config.LearningThreshold)
-            why.Add($"learned score {learned:0.0} is at or below the threshold {config.LearningThreshold}");
+        else if (learned <= learnBar)
+            why.Add($"learned score {learned:0.0} is at or below the threshold {learnBar}");
 
         return new SpamExplanation(verdict.Kind.ToString(), verdict.Score, verdict.Reasons.ToList(),
-            learned, config.LearningThreshold, trusted, known, why);
+            learned, learnBar, trusted, known, why);
     }
 
     public void Learn(Message message, bool isSpam)
@@ -388,6 +395,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         int considered = 0, filtered = 0;
         var errors = new List<string>();
         var own = OwnDomains();
+        var context = BuildContext(config, own);
 
         foreach (var msg in messages)
         {
@@ -399,12 +407,13 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             if (!msg.Unread) continue;
             considered++;
 
-            var verdict = _filter.Classify(msg, config);
+            var verdict = _filter.Classify(msg, config, context);
             // Which layer caught it, for Settings → Spam stats (first that applies).
             string? layer =
                 verdict.Kind == SpamKind.Spam
                     ? verdict.Reasons.Contains("Sender is in blocked list") ? SpamLayer.BlockedList
-                    : verdict.Reasons.Any(r => r.StartsWith("Sender name claims", StringComparison.Ordinal)) ? SpamLayer.Brand
+                    : verdict.Reasons.Any(r => r.StartsWith("Sender name claims", StringComparison.Ordinal)
+                                            || r.StartsWith("Mentions ", StringComparison.Ordinal)) ? SpamLayer.Brand
                     : SpamLayer.Keywords
                 : IsLearnedSpam(msg, config, own) ? SpamLayer.Learning
                 : IsSelfSpoof(msg) ? SpamLayer.SelfSpoof

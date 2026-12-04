@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilter.cs
-// Created: 2026-05-15 | Revised: 2026-12-02 | Rev: 3
+// Created: 2026-05-15 | Revised: 2026-12-04 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 4: scores the cleaned preview (SpamText); brand + billing in the text;
+// with a SpamContext, sender name vs address, "Hi jreed" and "Dear Customer"
+// checks; empty subject. Norton pattern takes "Life-Lock".
 //
 // Keyword + heuristic spam classifier. Scoring is intentionally simple — we
 // want easy-to-explain "why was this junked?" reasons in the verdict.
@@ -39,7 +42,21 @@ public sealed class SpamFilter : ISpamFilter
     private const int LookAlikeSingle         = 40;
     private const int BrandImpersonation      = 80;  // decisive at the default threshold
 
-    public SpamVerdict Classify(Message message, SpamFilterConfig config)
+    // Added 2026-12-04 from the owner's heuristics, measured on 853 spam /
+    // 10,943 filed good messages (see each rule for its numbers).
+    private const int NameMismatch            = 35;  // supporting, not decisive: 7.4% spam / 0.5% good
+    private const int OwnLocalPartGreeting    = 50;  // "Hi jreed": 11 spam / 1 good
+    private const int GenericSalutation       = 25;  // "Dear Customer" from an unknown domain
+    private const int BrandInTextBilling      = 50;  // brand + billing words in subject/preview, wrong domain
+    private const int EmptySubject            = 10;
+
+    /// <summary>The reason text the name check adds; the engine looks for this prefix.</summary>
+    public const string NameMismatchReasonPrefix = "Sender name doesn't match the address";
+
+    public SpamVerdict Classify(Message message, SpamFilterConfig config) =>
+        Classify(message, config, null);
+
+    public SpamVerdict Classify(Message message, SpamFilterConfig config, SpamContext? context)
     {
         if (message is null) return new SpamVerdict(SpamKind.Clean, 0, Array.Empty<string>());
 
@@ -61,7 +78,8 @@ public sealed class SpamFilter : ISpamFilter
 
         int score = 0;
         var subject = (message.Subject ?? "").Trim();
-        var preview = (message.Preview ?? "").Trim();
+        // Readable text only: ~37% of previews arrive as raw HTML (SpamText).
+        var preview = SpamText.CleanPreview(message.Preview);
         var senderEmail = (message.SenderEmail ?? "").Trim();
         var senderName = (message.Sender ?? "").Trim();
 
@@ -145,6 +163,60 @@ public sealed class SpamFilter : ISpamFilter
             score += BrandImpersonation;
             reasons.Add($"Sender name claims {brand}, but the address is at {SenderDomain(senderEmail)}");
         }
+        // 4g. The same brand check on the subject and preview, when they also
+        // talk billing ("Dear Norton Life-Lock Service User. The billing
+        // invoice has been created" from aesaprepacademy.com, 2026-12-04).
+        // Billing words required: brands are mentioned in plenty of good mail.
+        // Without the domain check this hit 62 good messages (PayPal Credit via
+        // Synchrony, Microsoft 365 notices); the brand domain list excludes them.
+        else if (BrandInTextWithBilling($"{subject} {preview}", senderEmail) is { } textBrand)
+        {
+            score += BrandInTextBilling;
+            reasons.Add($"Mentions {textBrand} and billing, but the address is at {SenderDomain(senderEmail)}");
+        }
+
+        // 4h. No subject at all — rare in real mail (2 of 10,943 filed messages).
+        if (subject.Length == 0)
+        {
+            score += EmptySubject;
+            reasons.Add("No subject");
+        }
+
+        // 4i–4k need to know who the user is (built by the engine).
+        if (context is not null)
+        {
+            // 4i. The display name names a company the address doesn't belong
+            // to ("Account Guard" at londontheatredirect.com, "Morning Clarity
+            // Note" at freckledpoppy.com). Real senders nearly always carry
+            // their own name in the address; the exceptions — help-desk and
+            // billing platforms, people on Gmail/Yahoo, companies the user
+            // knows — are skipped. Supporting evidence only: real companies
+            // sometimes send under a product name ("Fusion" at autodesk.com).
+            if (NameMismatchDomain(senderName, senderEmail, context) is { } domain)
+            {
+                score += NameMismatch;
+                reasons.Add($"{NameMismatchReasonPrefix} (\"{senderName}\" at {domain})");
+            }
+
+            // 4j. Greets the user by an address local part that isn't their
+            // name ("Hi jreed" — buyers of scraped address lists). Names the
+            // user really signs with (from Sent mail) don't count.
+            if (GreetsOwnLocalPart($"{subject} {Head(preview, 200)}", context) is { } local)
+            {
+                score += OwnLocalPartGreeting;
+                reasons.Add($"Greets you as \"{local}\" (your address, not your name)");
+            }
+
+            // 4k. "Dear Customer / Sir / Valued Member" from a company the user
+            // doesn't know. Real Apple mail does this (61 filed messages), so a
+            // known company domain is exempt.
+            if (GenericGreeting.IsMatch($"{subject} {Head(preview, 200)}")
+                && !context.IsKnownCompanyDomain(SenderDomain(senderEmail)))
+            {
+                score += GenericSalutation;
+                reasons.Add("Generic greeting (\"Dear Customer\", \"Sir\")");
+            }
+        }
 
         // 5. Clamp + decide.
         if (score < 0) score = 0;
@@ -177,7 +249,7 @@ public sealed class SpamFilter : ISpamFilter
         Brand("the IRS", @"irs|internal revenue", "irs.gov"),
         Brand("Microsoft", @"microsoft|office\s?365|microsoft\s?365|onedrive|sharepoint",
             "microsoft.com", "office.com", "office365.com", "microsoftonline.com", "onedrive.com",
-            "sharepoint.com", "outlook.com", "live.com", "xbox.com", "microsoft"), // "microsoft" = the .microsoft TLD (teams.mail.microsoft)
+            "sharepoint.com", "outlook.com", "live.com", "xbox.com", "microsoftrewards.com", "microsoftadvertising.com", "microsoft"), // "microsoft" = the .microsoft TLD (teams.mail.microsoft)
         // Co-branded cards mail from the issuing bank: Amazon Store Card (Synchrony),
         // Amazon Business card (US Bank), Prime Visa (Chase), PayPal Credit (Synchrony).
         Brand("Amazon", @"amazon", "amazon.com", "amazon.ca", "amazon.co.uk", "amazonses.com", "amazonaws.com",
@@ -188,7 +260,7 @@ public sealed class SpamFilter : ISpamFilter
         Brand("Google", @"google", "google.com", "youtube.com"),
         Brand("Intuit / QuickBooks", @"intuit|quickbooks", "intuit.com", "quickbooks.com"),
         Brand("McAfee", @"mcafee", "mcafee.com"),
-        Brand("Norton", @"norton\s?(360|antivirus|security)|nortonlifelock|lifelock", "norton.com", "nortonlifelock.com", "gen.digital"),
+        Brand("Norton", @"norton\s?(360|antivirus|security)|norton\s?life-?\s?lock|life-?lock", "norton.com", "nortonlifelock.com", "gen.digital"),
         Brand("Geek Squad", @"geek\s?squad", "geeksquad.com", "bestbuy.com"),
         Brand("FedEx", @"fedex", "fedex.com"),
         Brand("DHL", @"dhl", "dhl.com", "dhl.de"),
@@ -226,6 +298,128 @@ public sealed class SpamFilter : ISpamFilter
         }
         return null;
     }
+
+    private static bool AtDomain(string domain, IEnumerable<string> domains) =>
+        domains.Any(d => domain == d || domain.EndsWith("." + d, StringComparison.Ordinal));
+
+    private static readonly System.Text.RegularExpressions.Regex BillingWords = new(
+        @"\b(invoice|billing|subscription|renewal|auto-?renew(al)?|charged|payment)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// The brand named in <paramref name="text"/> when it also uses billing
+    /// words and the sender isn't at that brand's domain; null otherwise.
+    /// </summary>
+    public static string? BrandInTextWithBilling(string text, string? senderEmail)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !BillingWords.IsMatch(text)) return null;
+        var domain = SenderDomain(senderEmail);
+        if (domain.Length == 0) return null;
+        foreach (var (brand, pattern, domains) in Brands)
+            if (pattern.IsMatch(text) && !AtDomain(domain, domains)) return brand;
+        return null;
+    }
+
+    // Shared mailbox providers: an individual's address there says nothing
+    // about their name ("Cat Reed" <shadodragonette@yahoo.com>). Also used by
+    // the engine: one trusted gmail.com friend doesn't make gmail.com known.
+    internal static readonly HashSet<string> SharedMailDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "rocketmail.com",
+        "outlook.com", "hotmail.com", "live.com", "msn.com", "passport.com",
+        "aol.com", "icloud.com", "me.com", "mac.com", "protonmail.com", "proton.me",
+        "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "yandex.com",
+        "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "bellsouth.net",
+        "cox.net", "charter.net", "earthlink.net", "fastmail.com", "hey.com",
+    };
+
+    // Platforms that send on a company's behalf, so the display name is the
+    // customer's, not the platform's: help desks, billing, e-signature,
+    // shipping, store and mailing services. From the owner's filed mail that
+    // failed the name check (Reamaze for MobileSentrix, RepairShopr, Stripe,
+    // Synchrony for PayPal Credit, ShipStation, Adobe Sign ...).
+    private static readonly string[] SendOnBehalfPlatforms =
+    {
+        "reamaze.com", "repairshopr.com", "stripe.com", "podia.com", "facebookmail.com",
+        "quickbooks.com", "intuit.com", "synchrony.com", "synchronybank.com", "zendesk.com",
+        "freshdesk.com", "helpscout.net", "intercom-mail.com", "hubspotemail.net",
+        "mailchimpapp.net", "mcsv.net", "sendgrid.net", "amazonses.com", "smile.io",
+        "squareup.com", "shopify.com", "docusign.net", "adobesign.com", "echosign.com",
+        "shipstation.com", "paypal.com", "google.com", "usbank.com", "linkedin.com",
+    };
+
+    // Words in a display name that say nothing about who the sender is.
+    private static readonly HashSet<string> NameNoiseWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "and", "for", "from", "team", "support", "info", "store", "shop", "news",
+        "mail", "email", "service", "services", "customer", "care", "official", "inc", "llc",
+        "ltd", "corp", "via", "notification", "notifications", "alerts", "alert", "noreply",
+        "reply", "your", "you", "our", "account", "accounts", "department", "dept", "group",
+        "center", "centre", "online", "update", "updates", "note", "daily", "weekly", "business",
+    };
+
+    private static string Letters(string s) =>
+        new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+    /// <summary>
+    /// The sender's domain when the display name shares nothing with the
+    /// address — no name word (first five letters) in the local part or
+    /// domain, no initials in the domain. Null when they match or the check
+    /// doesn't apply (no name, the user's own or a shared mailbox domain, a
+    /// send-on-behalf platform, or a company the user knows).
+    /// </summary>
+    internal static string? NameMismatchDomain(string senderName, string senderEmail, SpamContext ctx)
+    {
+        var name = (senderName ?? "").Trim().Trim('"', '\'');
+        var addr = (senderEmail ?? "").Trim().ToLowerInvariant();
+        var at = addr.LastIndexOf('@');
+        if (name.Length == 0 || at <= 0 || at == addr.Length - 1) return null;
+        if (name.Equals(addr, StringComparison.OrdinalIgnoreCase)) return null;
+        var domain = addr[(at + 1)..];
+        if (ctx.OwnDomains.Contains(domain) || SharedMailDomains.Contains(domain)) return null;
+        if (AtDomain(domain, SendOnBehalfPlatforms)) return null;
+        if (ctx.IsKnownCompanyDomain(domain)) return null;
+        // A brand name at one of that brand's own domains ("LifeLock" at
+        // myidentity.norton.com) is a match, whatever the letters say.
+        if (Brands.Any(b => b.Pattern.IsMatch(name) && AtDomain(domain, b.Domains))) return null;
+
+        var hay = Letters(addr[..at]) + " " + Letters(domain);
+        var whole = Letters(name);
+        if (whole.Length >= 3 && hay.Contains(whole[..Math.Min(6, whole.Length)], StringComparison.Ordinal)) return null;
+
+        var words = System.Text.RegularExpressions.Regex.Matches(name.ToLowerInvariant().Replace("'", ""), "[a-z0-9]+")
+            .Select(m => m.Value)
+            .Where(w => w.Length >= 3 && !NameNoiseWords.Contains(w))
+            .ToList();
+        if (words.Count == 0) return null; // only noise words ("Support Team"): no claim to check
+        if (words.Any(w => hay.Contains(w[..Math.Min(5, w.Length)], StringComparison.Ordinal))) return null;
+        var initials = string.Concat(words.Select(w => w[0]));
+        if (initials.Length >= 2 && Letters(domain).Contains(initials, StringComparison.Ordinal)) return null;
+        return domain;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex GenericGreeting = new(
+        @"\b(dear|hello|hi)\s+(sir|madam|sir/madam|customer|valued customer|user|member|valued member|client|account holder|beneficiary|service user)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>The own-address local part the text greets the user by, when it isn't one of their name words.</summary>
+    internal static string? GreetsOwnLocalPart(string text, SpamContext ctx)
+    {
+        // Until the Sent scan has learned the user's names, "Hi james" can't be
+        // told apart from "Hi jreed" — stay out rather than flag real mail.
+        if (ctx.OwnNameWords.Count == 0) return null;
+        foreach (var address in ctx.OwnAddresses)
+        {
+            var local = (address ?? "").Split('@')[0].Trim().ToLowerInvariant();
+            if (local.Length < 3 || ctx.OwnNameWords.Contains(local)) continue;
+            var pattern = $@"\b(hi|hello|dear|hey|greetings|attention)\b[\s,:]*{System.Text.RegularExpressions.Regex.Escape(local)}\b";
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                return local;
+        }
+        return null;
+    }
+
+    private static string Head(string s, int n) => s.Length <= n ? s : s[..n];
 
     // Lowercase-I-uppercase ("BIack", "SingIe", "tooIs"), uppercase-l-uppercase
     // ("KEURlG"), or a bare "ls" for "Is". Case-sensitive on purpose.

@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/Sidebar.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-11-27 | Rev: 6
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 7
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 7: folder rows accept a dragged message (same account only) and move it (P1-4b).
 
 using System.Windows;
 using System.Windows.Controls;
@@ -51,6 +52,47 @@ public partial class Sidebar : UserControl
             vm.SelectFolderCommand.Execute(folder);
             e.Handled = true;
         }
+    }
+
+    // ----- Drop a message from the mail list onto a folder (P1-4b) ----- //
+
+    /// <summary>The dragged message when <paramref name="folder"/> can take it; null otherwise.</summary>
+    private static MessageViewModel? DroppableMessage(DragEventArgs e, FolderViewModel folder)
+    {
+        if (e.Data.GetData(MailList.MessageDragFormat) is not MessageViewModel msg) return null;
+        if (string.IsNullOrEmpty(folder.Model.FullPath)) return null;              // Outbox: no IMAP folder
+        if (folder.Model.AccountId != msg.Model.AccountId) return null;            // IMAP can't move across accounts
+        if (folder.Model.FullPath == msg.Model.FolderId) return null;              // already there
+        return msg;
+    }
+
+    private void FolderRow_DragOver(object sender, DragEventArgs e)
+    {
+        if (sender is Border row && row.Tag is FolderViewModel folder && DroppableMessage(e, folder) is not null)
+        {
+            e.Effects = DragDropEffects.Move;
+            row.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private void FolderRow_DragLeave(object sender, DragEventArgs e)
+    {
+        // Back to the template's transparent outline.
+        if (sender is Border row) row.ClearValue(Border.BorderBrushProperty);
+    }
+
+    private void FolderRow_Drop(object sender, DragEventArgs e)
+    {
+        if (sender is not Border row || row.Tag is not FolderViewModel folder) return;
+        row.ClearValue(Border.BorderBrushProperty);
+        e.Handled = true;
+        if (DroppableMessage(e, folder) is { } msg && DataContext is MainViewModel vm)
+            vm.MoveToFolderCommand.Execute((msg, folder)); // same move as right-click → Move to
     }
 
     private void FolderRow_RightClick(object sender, MouseButtonEventArgs e)

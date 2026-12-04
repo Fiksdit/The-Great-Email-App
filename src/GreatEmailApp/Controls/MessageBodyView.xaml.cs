@@ -1,8 +1,11 @@
 // FILE: src/GreatEmailApp/Controls/MessageBodyView.xaml.cs
-// Created: 2026-04-30 | Revised: 2026-05-13 | Rev: 4
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 5
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: dark theme rewrites the email's own colours (EmailDarkMode) so inline
+// dark text is readable; light theme shows email on white; re-render on theme change.
 
 using System;
+using GreatEmailApp.Core.Services;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -71,7 +74,13 @@ public partial class MessageBodyView : UserControl
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        // Re-render the open message in the new theme's colours. Detached on
+        // Unloaded: App.Theme outlives this view.
+        Loaded += (_, _) => App.Theme.ThemeChanged += OnThemeChanged;
+        Unloaded += (_, _) => App.Theme.ThemeChanged -= OnThemeChanged;
     }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => Dispatcher.Invoke(Render);
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -299,7 +308,10 @@ public partial class MessageBodyView : UserControl
     // HTML wrapping — give every body the same dark theme + sensible CSS reset.
     // --------------------------------------------------------------------- //
 
-    private const string ThemeCss = @"
+    // Dark theme: our page colours plus EmailDarkMode.Adapt on the email's own
+    // colours (an inline color:#111 stayed black on this page before Rev 5).
+    // Light theme: the email as its sender designed it, on white.
+    private const string DarkThemeCss = @"
         :root { color-scheme: dark; }
         html, body { margin: 0; padding: 16px; }
         body {
@@ -320,11 +332,37 @@ public partial class MessageBodyView : UserControl
         }
     ";
 
-    private static string WrapHtmlBody(string innerHtml) => $@"<!doctype html>
+    private const string LightThemeCss = @"
+        :root { color-scheme: light; }
+        html, body { margin: 0; padding: 16px; }
+        body {
+            background: #ffffff;
+            color: #1a1a1a;
+            font: 14px/1.55 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        a { color: #1a56db; }
+        img { max-width: 100%; height: auto; }
+        table { max-width: 100%; }
+        pre, code { white-space: pre-wrap; word-break: break-word; }
+        blockquote {
+            margin: 8px 0; padding: 6px 14px;
+            border-left: 3px solid #d0d0d0;
+            color: #555555;
+        }
+    ";
+
+    private static string WrapHtmlBody(string innerHtml)
+    {
+        var dark = App.Theme.IsDark;
+        var body = dark ? EmailDarkMode.Adapt(innerHtml) : innerHtml;
+        return $@"<!doctype html>
 <html><head><meta charset=""utf-8"">
 <base target=""_blank"">
-<style>{ThemeCss}</style>
-</head><body>{innerHtml}</body></html>";
+<style>{(dark ? DarkThemeCss : LightThemeCss)}</style>
+</head><body>{body}</body></html>";
+    }
 
     private static string WrapPlainText(string text) =>
         WrapHtmlBody($"<pre style='font-family:inherit;font-size:inherit;'>{WebUtility.HtmlEncode(text ?? "")}</pre>");

@@ -1,5 +1,5 @@
 <!-- FILE: src/GreatEmailApp/Controls/Sidebar.xaml
-     Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 7
+     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 8
      Changed by: Claude Opus 5.5 on behalf of James Reed
      Account/folder tree. Accounts collapse/expand at top level. Folders nest
      recursively via a self-referential DataTemplate (FolderItemTemplate) — each
@@ -24,6 +24,12 @@
                         Margin="6,1" Cursor="Hand"
                         MouseLeftButtonDown="FolderRow_Click"
                         PreviewMouseRightButtonDown="FolderRow_RightClick"
+                        AllowDrop="True"
+                        DragEnter="FolderRow_DragOver"
+                        DragOver="FolderRow_DragOver"
+                        DragLeave="FolderRow_DragLeave"
+                        Drop="FolderRow_Drop"
+                        BorderThickness="1" BorderBrush="Transparent"
                         Tag="{Binding}">
                     <Border.ContextMenu>
                         <ContextMenu>

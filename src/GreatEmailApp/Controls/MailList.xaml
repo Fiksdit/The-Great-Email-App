@@ -1,5 +1,5 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 8
+     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
      Changed by: Claude Opus 5.5 on behalf of James Reed
      Middle pane — message list with grouping, filter pills, search. -->
 <UserControl x:Class="GreatEmailApp.Controls.MailList"
@@ -110,6 +110,15 @@
                             Content="{Binding ClearAllMarksLabel}"
                             Command="{Binding ClearAllMarksCommand}"
                             Visibility="{Binding CanClearAllMarks, Converter={StaticResource BoolVis}}" />
+                    <!-- Bulk mark read: every unread message in the open folder, on
+                         the server, in one command. Shown while the folder has unread mail. -->
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
+                            Padding="8,3" FontSize="11" Margin="0,0,4,0"
+                            Content="Mark all read"
+                            AutomationProperties.Name="Mark all messages in this folder as read"
+                            Command="{Binding MarkFolderReadCommand}"
+                            CommandParameter="{Binding SelectedFolder}"
+                            Visibility="{Binding SelectedFolder.HasUnread, Converter={StaticResource BoolVis}, FallbackValue=Collapsed}" />
                     <StackPanel Orientation="Horizontal">
                         <ToggleButton Style="{StaticResource FilterPill}" Content="All"
                                       IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=All, Mode=OneWay}"
@@ -190,6 +199,8 @@
                                 <Border x:Name="Row" CornerRadius="6"
                                         Margin="6,1" Padding="0"
                                         MouseLeftButtonDown="Row_Click"
+                                        PreviewMouseLeftButtonDown="Row_DragStart"
+                                        MouseMove="Row_DragMove"
                                         PreviewMouseRightButtonDown="Row_RightClick"
                                         Tag="{Binding}">
                                     <Border.Style>

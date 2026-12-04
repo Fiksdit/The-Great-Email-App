@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 8
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 9: MarkAllSeenAsync — whole-folder mark read in one connection.
 // MailKit-backed IMAP. Single-shot operations: open → do → close. We do NOT
 // hold a long-lived connection in Phase 2 — IDLE / push lands in Phase 5.
 
@@ -145,6 +146,30 @@ public sealed class ImapService : IImapService
             return Result.Ok(true);
         }
         catch (Exception ex) { return Result.Fail<bool>(SanitizeError(ex), ex); }
+    }
+
+    public async Task<Result<int>> MarkAllSeenAsync(
+        Account account, string password, string folderFullPath, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(folderFullPath)) return Result.Fail<int>("No folder.");
+        try
+        {
+            using var client = new ImapClient();
+            await ConnectAndAuthenticateAsync(client, account, password, ct);
+            var folder = await GetFolderByPathAsync(client, folderFullPath, ct);
+            if (folder is null) return Result.Fail<int>($"Folder not found: {folderFullPath}");
+            await folder.OpenAsync(FolderAccess.ReadWrite, ct);
+
+            // §14: no fixed limit here — the point is "all of them"; the work is
+            // chunked (~500 per STORE) so one huge command never trips the server.
+            var unseen = await folder.SearchAsync(MailKit.Search.SearchQuery.NotSeen, ct);
+            foreach (var chunk in unseen.Chunk(500))
+                await folder.AddFlagsAsync(chunk, MessageFlags.Seen, silent: true, ct);
+
+            await client.DisconnectAsync(true, ct);
+            return Result.Ok(unseen.Count);
+        }
+        catch (Exception ex) { return Result.Fail<int>(SanitizeError(ex), ex); }
     }
 
     public Task<Result<bool>> SetFlaggedAsync(

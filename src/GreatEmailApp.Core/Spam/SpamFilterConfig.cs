@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterConfig.cs
-// Created: 2026-05-15 | Revised: 2026-12-02 | Rev: 7
+// Created: 2026-05-15 | Revised: 2026-12-04 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 8: six keywords from Inbox spam that got through (cloud storage, health cure, fake invoice).
 
 namespace GreatEmailApp.Core.Spam;
 
@@ -109,6 +110,14 @@ public sealed class SpamFilterConfig
         "messages may be temporarily held", "mailbox suspended",
         "use the link below", "to avoid suspension", "to avoid interruption",
         "kindly verify",
+        // 2026-12-04, from spam that reached the owner's Inbox. Each matched its
+        // spam message and none of 10,943 filed good messages.
+        // "Cloud storage full" scams:
+        "cloud storage", "storage plan",
+        // Health-cure spam:
+        "memory loss", "remedy",
+        // Fake antivirus / subscription invoices ("Dear Norton Life-Lock Service User"):
+        "billing invoice", "service user",
     };
 
     /// <summary>
