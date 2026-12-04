@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 8
+// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 10
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 10: every rule action and spam sweep written to ActivityLog.
+// Rev 9: "Delete permanently" goes to Trash while RuleActionItem.PermanentDeletePaused.
 //
 // Manual mail-rules engine. v1 — conditions on From/To/Subject/Body, actions
 // MoveToFolder/MarkRead/Flag/Delete. Plays the rules in declaration order;
@@ -146,6 +148,7 @@ public sealed class RulesEngine : IRulesEngine
         if (creds is null)
             return Result.Fail<RuleApplyResult>($"No password stored for {account.EmailAddress}.");
 
+        var sweepClock = System.Diagnostics.Stopwatch.StartNew();
         var folders = await _imap.ListFoldersAsync(account, creds.Value.Password, ct).ConfigureAwait(false);
         if (folders is not Result<List<Folder>>.Ok fOk)
             return Result.Fail<RuleApplyResult>($"Couldn't list folders for {account.EmailAddress}.");
@@ -168,6 +171,8 @@ public sealed class RulesEngine : IRulesEngine
         }
         if (matched > 0)
             Console.Error.WriteLine($"[RulesEngine.SpamSweep] {account.EmailAddress}: {matched} of {considered} matched, {actions} action(s).");
+        ActivityLog.Write("SWEEP", $"{account.EmailAddress} spam folders: {matched} of {considered} matched, " +
+            $"{actions} action(s), {errors.Count} error(s), {sweepClock.ElapsedMilliseconds} ms");
         return Result.Ok(new RuleApplyResult(considered, matched, actions, errors) { HandledIds = handled });
     }
 
@@ -244,8 +249,14 @@ public sealed class RulesEngine : IRulesEngine
                 handled.Add(msg.Id);
                 foreach (var action in rule.Actions)
                 {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
                     var ran = await ExecuteAsync(account, creds.Value.Password, folderPath, uid,
                         msg, action, ct).ConfigureAwait(false);
+                    ActivityLog.Write("RULE", $"{account.EmailAddress} {folderPath} uid {uid} " +
+                        $"\"{msg.Subject}\" from {msg.SenderEmail}" +
+                        (msg.SentAt is { } sent ? $" (sent {sent.ToLocalTime():HH:mm:ss})" : "") +
+                        $" [{rule.Name}] {Describe(action)}: " +
+                        (ran is Result<bool>.Fail rf ? $"FAILED {rf.Error}" : "ok") + $" ({sw.ElapsedMilliseconds} ms)");
                     if (ran is Result<bool>.Ok && action.IsPriority && newUids is not null && newUids.Contains(uid))
                         RaisePriority(account, msg, rule);
                     if (ran is Result<bool>.Ok) actionsRun++;
@@ -357,6 +368,19 @@ public sealed class RulesEngine : IRulesEngine
     // Action execution
     // --------------------------------------------------------------------- //
 
+    /// <summary>Short action label for the activity log.</summary>
+    internal static string Describe(RuleActionItem a) => a.Type switch
+    {
+        RuleAction.MoveToFolder => $"move to {a.Value}",
+        RuleAction.MarkRead => "mark read",
+        RuleAction.Flag when a.IsPriority => "mark priority",
+        RuleAction.Flag => "flag",
+        RuleAction.Delete when a.ExpungesNow => "delete permanently",
+        RuleAction.Delete when a.IsPermanentDelete => "delete permanently (paused: to Trash)",
+        RuleAction.Delete => "move to Trash",
+        _ => a.Type.ToString(),
+    };
+
     private async Task<Result<bool>> ExecuteAsync(
         Account account, string password, string folderPath, uint uid, Message msg,
         RuleActionItem action, CancellationToken ct)
@@ -372,8 +396,9 @@ public sealed class RulesEngine : IRulesEngine
             case RuleAction.Flag:
                 return await _imap.SetFlaggedAsync(account, password, folderPath, uid, true, ct).ConfigureAwait(false);
 
-            case RuleAction.Delete when action.IsPermanentDelete:
+            case RuleAction.Delete when action.ExpungesNow:
                 // Expunged in place — never appears in Trash. Irreversible.
+                // While PermanentDeletePaused, falls to the Trash case below.
                 return await _imap.DeletePermanentlyAsync(account, password, folderPath, uid, ct).ConfigureAwait(false);
 
             case RuleAction.Delete:

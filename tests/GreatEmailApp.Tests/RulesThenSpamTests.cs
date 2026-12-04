@@ -1,5 +1,5 @@
 // FILE: tests/GreatEmailApp.Tests/RulesThenSpamTests.cs
-// Created: 2026-12-03 | Revised: 2026-12-03 | Rev: 1
+// Created: 2026-12-03 | Revised: 2026-12-04 | Rev: 2
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // P2-1e: on each poll the rules run first; the spam filter only gets the
@@ -76,6 +76,27 @@ public class RulesThenSpamTests
             Make.Msg("Vendor", "ads@vendor.com", id: "7"), Make.Msg("X", "x@y.com", id: "8"),
         });
         Assert.Equal(new[] { "7" }, r.Value.HandledIds);
+    }
+
+    [Fact]
+    public async Task PermanentDeleteRule_WhilePaused_MovesToTrashInstead()
+    {
+        Assert.True(RuleActionItem.PermanentDeletePaused);
+        var rule = new MailRule
+        {
+            Id = "r2", Name = "Delete junk domain extensions",
+            Conditions = { new RuleCondition { Field = RuleField.From, Op = RuleOp.EndsWith, Value = ".xyz" } },
+            Actions = { new RuleActionItem { Type = RuleAction.Delete, Value = RuleActionItem.PermanentDeleteValue } },
+        };
+        var (rules, _, imap) = BuildRules(true, rule);
+        imap.Handlers["MoveToSpecialAsync"] = _ => Task.FromResult<Result<string>>(Result.Ok("INBOX.Trash"));
+        imap.Handlers["DeletePermanentlyAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
+
+        await rules.ApplyAsync(Acct, "INBOX", new[] { Make.Msg("Junk", "a@junk.xyz", id: "9") });
+
+        Assert.DoesNotContain(imap.Calls, c => c.Method == "DeletePermanentlyAsync");
+        var trash = Assert.Single(imap.Calls, c => c.Method == "MoveToSpecialAsync");
+        Assert.Equal(SpecialFolder.Deleted, trash.Args[4]);
     }
 
     [Fact]

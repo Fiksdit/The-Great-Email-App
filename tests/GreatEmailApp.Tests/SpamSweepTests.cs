@@ -1,5 +1,5 @@
 // FILE: tests/GreatEmailApp.Tests/SpamSweepTests.cs
-// Created: 2026-12-03 | Revised: 2026-12-03 | Rev: 1
+// Created: 2026-12-03 | Revised: 2026-12-04 | Rev: 2
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // P2-1d: Spam-category rules sweep the spam folders that polling never reads.
@@ -51,6 +51,7 @@ public class SpamSweepTests
             Make.Msg("Real", "r@company.com", id: "11", unread: false),
         }));
         fake.Handlers["DeletePermanentlyAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
+        fake.Handlers["MoveToSpecialAsync"] = _ => Task.FromResult<Result<string>>(Result.Ok("INBOX.Trash"));
         fake.Handlers["MoveToFolderAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
         var poller = new IdlePoller();
         var engine = new RulesEngine(new MemRulesStore(rules), new MemAccountStore(Acct), new MemCredentialStore(), svc, poller);
@@ -72,9 +73,13 @@ public class SpamSweepTests
     {
         var (engine, imap, _) = Build(JunkTlds);
         var r = (Result<RuleApplyResult>.Ok)await engine.SweepSpamFoldersAsync(Acct);
-        var deletes = imap.Calls.Where(c => c.Method == "DeletePermanentlyAsync").ToList();
+        // While RuleActionItem.PermanentDeletePaused, "Delete permanently" goes to Trash.
+        var method = RuleActionItem.PermanentDeletePaused ? "MoveToSpecialAsync" : "DeletePermanentlyAsync";
+        var deletes = imap.Calls.Where(c => c.Method == method).ToList();
         Assert.Equal(4, deletes.Count);                       // one .garden message per spam folder
         Assert.All(deletes, c => Assert.Equal(10u, (uint)c.Args[3]!));
+        if (RuleActionItem.PermanentDeletePaused)
+            Assert.DoesNotContain(imap.Calls, c => c.Method == "DeletePermanentlyAsync");
         Assert.Equal(4, r.Value.Matched);
     }
 

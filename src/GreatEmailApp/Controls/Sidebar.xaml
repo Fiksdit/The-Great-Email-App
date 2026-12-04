@@ -1,5 +1,5 @@
 <!-- FILE: src/GreatEmailApp/Controls/Sidebar.xaml
-     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 8
+     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
      Changed by: Claude Opus 5.5 on behalf of James Reed
      Account/folder tree. Accounts collapse/expand at top level. Folders nest
      recursively via a self-referential DataTemplate (FolderItemTemplate) — each
@@ -236,13 +236,13 @@
                                         HorizontalAlignment="Left"
                                         Visibility="{Binding NeedsPassword, Converter={StaticResource BoolVis}}"
                                         Click="EnterPassword_Click" Tag="{Binding}"
-                                        AutomationProperties.Name="Enter password for this account">
+                                        AutomationProperties.Name="{Binding CredentialPromptAction}">
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse Width="6" Height="6" Margin="0,0,6,0"
                                                  Fill="{DynamicResource RoseBrush}" VerticalAlignment="Center" />
                                         <TextBlock FontSize="11" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource RoseBrush}">
-                                            <Run Text="Password needed · " /><Run Text="Enter password" TextDecorations="Underline" />
+                                            <Run Text="{Binding CredentialPromptLead, Mode=OneWay}" /><Run Text="{Binding CredentialPromptAction, Mode=OneWay}" TextDecorations="Underline" />
                                         </TextBlock>
                                     </StackPanel>
                                 </Button>

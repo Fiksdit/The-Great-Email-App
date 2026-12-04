@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 20
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 21
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 21: Microsoft / Google accounts with no sign-in on this PC show "Sign in with …" (P3-4).
 // Rev 20: MoveToFolder refuses a folder in another account (drag-and-drop can reach one).
 // Also: Mark all as read is one server command for the whole folder (MarkAllSeenAsync).
 
@@ -543,6 +544,15 @@ public partial class MainViewModel : ObservableObject
     {
         var account = accountVm.Model;
         var creds = _creds.Read(account.Id);
+        if (accountVm.IsOAuth && !App.MailOAuth.HasSignIn(account.Id))
+        {
+            // Microsoft / Google sign-ins are per PC (DPAPI file); the password
+            // vault may have restored only the marker.
+            accountVm.NeedsPassword = true;
+            SetAccountStatus(accountVm, AccountStatus.Error);
+            StatusMessage = $"Sign-in needed on this PC for {account.EmailAddress} — click \"{accountVm.CredentialPromptAction}\" in the sidebar.";
+            return;
+        }
         if (creds is null)
         {
             // Normal on a new PC: cloud sync restored the account list, but
@@ -641,6 +651,9 @@ public partial class MainViewModel : ObservableObject
         {
             SetAccountStatus(accountVm, AccountStatus.Error);
             StatusMessage = $"{account.EmailAddress}: {f.Error}";
+            // The provider rejected the saved sign-in (token file removed): offer it again.
+            if (accountVm.IsOAuth && !App.MailOAuth.HasSignIn(account.Id))
+                accountVm.NeedsPassword = true;
         }
     }
 

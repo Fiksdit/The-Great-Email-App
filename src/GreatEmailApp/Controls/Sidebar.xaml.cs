@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/Sidebar.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 7
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 8: "Sign in with Microsoft / Google" again for OAuth accounts (P3-4).
 // Rev 7: folder rows accept a dragged message (same account only) and move it (P1-4b).
 
 using System.Windows;
@@ -119,12 +120,56 @@ public partial class Sidebar : UserControl
         if (sender is not FrameworkElement { Tag: AccountViewModel acc }
             || DataContext is not MainViewModel vm) return;
 
+        if (acc.IsOAuth)
+        {
+            _ = SignInAgainAsync(acc, vm, (FrameworkElement)sender);
+            return;
+        }
+
         var dlg = new GreatEmailApp.Views.Dialogs.EnterPasswordDialog(acc.Model, App.Imap, App.Credentials)
         {
             Owner = Window.GetWindow(this),
         };
         if (dlg.ShowDialog() == true)
             vm.OnPasswordEntered(acc);
+    }
+
+    /// <summary>
+    /// New PC, or the provider dropped the sign-in: browser sign-in for the
+    /// account's own address, then reload it. A password vault can't carry an
+    /// OAuth sign-in between PCs, so this happens once per PC.
+    /// </summary>
+    private async Task SignInAgainAsync(AccountViewModel acc, MainViewModel vm, FrameworkElement button)
+    {
+        var account = acc.Model;
+        var name = Core.Auth.MailAuthMethod.ProviderName(account.AuthMethod);
+        var owner = Window.GetWindow(this);
+        button.IsEnabled = false;
+        try
+        {
+            vm.StatusMessage = $"Waiting for you to sign in to {name} in your browser…";
+            var r = await App.MailOAuth.SignInAsync(account.AuthMethod, account.EmailAddress);
+            owner?.Activate();
+            if (r is Core.Services.Result<Core.Auth.MailSignInResult>.Fail f)
+            {
+                vm.StatusMessage = f.Error;
+                MessageBox.Show(owner!, f.Error, $"Sign in with {name}", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var signIn = ((Core.Services.Result<Core.Auth.MailSignInResult>.Ok)r).Value;
+            if (!string.Equals(signIn.EmailAddress, account.EmailAddress, StringComparison.OrdinalIgnoreCase))
+            {
+                var msg = $"You signed in as {signIn.EmailAddress}, but this account is {account.EmailAddress}. Sign in again with {account.EmailAddress}.";
+                vm.StatusMessage = msg;
+                MessageBox.Show(owner!, msg, $"Sign in with {name}", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            App.MailOAuth.SaveSignIn(account.Id, signIn);
+            App.Credentials.Save(account.Id, account.Username,
+                Core.Auth.MailAuthMethod.CredentialMarker(account.AuthMethod));
+            vm.OnPasswordEntered(acc);
+        }
+        finally { button.IsEnabled = true; }
     }
 
     private void AddAccount_Click(object sender, RoutedEventArgs e)

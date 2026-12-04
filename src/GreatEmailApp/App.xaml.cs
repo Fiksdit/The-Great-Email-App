@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 17
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 18
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.IO;
@@ -26,6 +26,8 @@ public partial class App : Application
 
     // Lightweight service locator — Phase 2 doesn't need a full DI container.
     public static IImapService Imap { get; private set; } = null!;
+    /// <summary>"Sign in with Microsoft / Google" mail accounts (P3-4).</summary>
+    public static MailOAuthService MailOAuth { get; private set; } = null!;
     public static ISmtpService Smtp { get; private set; } = null!;
     public static ICredentialStore Credentials { get; private set; } = null!;
     public static IAccountStore Accounts { get; private set; } = null!;
@@ -116,8 +118,9 @@ public partial class App : Application
 
         Config = AppConfig.Load(Path.Combine(AppContext.BaseDirectory, "appsettings.json"));
 
-        Imap = new ImapService();
-        Smtp = new SmtpService();
+        MailOAuth = new MailOAuthService(Config);
+        Imap = new ImapService(MailOAuth);
+        Smtp = new SmtpService(MailOAuth);
         Credentials = new WindowsCredentialStore();
         Accounts = new JsonAccountStore();
         Contacts = new JsonContactsStore();

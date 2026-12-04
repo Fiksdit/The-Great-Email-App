@@ -1,7 +1,9 @@
 // FILE: src/GreatEmailApp.Core/Services/SmtpService.cs
-// Created: 2026-04-30 | Revised: 2026-04-30 | Rev: 1
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 2
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 2: XOAUTH2 login for Microsoft / Google accounts (P3-4).
 
+using GreatEmailApp.Core.Auth;
 using GreatEmailApp.Core.Models;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -11,6 +13,11 @@ namespace GreatEmailApp.Core.Services;
 
 public sealed class SmtpService : ISmtpService
 {
+    private readonly IMailTokenSource? _tokens;
+
+    /// <param name="tokens">Access tokens for OAuth accounts; null = password accounts only.</param>
+    public SmtpService(IMailTokenSource? tokens = null) => _tokens = tokens;
+
     public async Task<Result<bool>> SendAsync(
         Account account, string password, MimeMessage message,
         CancellationToken ct = default)
@@ -24,7 +31,15 @@ public sealed class SmtpService : ISmtpService
             // Most servers want the bare mailbox name (the IMAP convention) — try
             // explicit Username first, fall back to the email address.
             var user = string.IsNullOrWhiteSpace(account.Username) ? account.EmailAddress : account.Username;
-            await smtp.AuthenticateAsync(user, password, ct).ConfigureAwait(false);
+            if (MailAuthMethod.IsOAuth(account.AuthMethod))
+            {
+                var token = await MailAuthMethod.RequireAccessTokenAsync(_tokens, account, ct).ConfigureAwait(false);
+                await smtp.AuthenticateAsync(new SaslMechanismOAuth2(user, token), ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await smtp.AuthenticateAsync(user, password, ct).ConfigureAwait(false);
+            }
 
             await smtp.SendAsync(message, ct).ConfigureAwait(false);
             await smtp.DisconnectAsync(true, ct).ConfigureAwait(false);

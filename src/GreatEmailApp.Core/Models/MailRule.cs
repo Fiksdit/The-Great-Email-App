@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Models/MailRule.cs
-// Created: 2026-05-01 | Revised: 2026-11-27 | Rev: 4
+// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: PermanentDeletePaused — "Delete permanently" rules move to Trash for now.
 //
 // SYNC COMPAT: rules travel to other PCs via Firestore (rules_json) and are
 // read with JsonStringEnumConverter. An older client that sees an enum NAME it
@@ -40,6 +41,18 @@ public sealed class RuleActionItem
     /// (move to Trash), which is the safe degrade.
     /// </summary>
     public const string PermanentDeleteValue = "permanent";
+
+    /// <summary>
+    /// Owner's call 2026-12-04: while mail from Brevo is going missing, nothing is
+    /// expunged automatically — "Delete permanently" rules move to Trash instead.
+    /// The rules keep their setting; set this to false to turn real permanent
+    /// delete back on.
+    /// </summary>
+    public static readonly bool PermanentDeletePaused = true;
+
+    /// <summary>Permanent delete that will actually expunge (not paused).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ExpungesNow => IsPermanentDelete && !PermanentDeletePaused;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsPermanentDelete =>

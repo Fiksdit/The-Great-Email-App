@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Auth/FirebaseAuthService.cs
-// Created: 2026-04-30 | Revised: 2026-11-27 | Rev: 2
+// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 3: loopback/PKCE/browser-page helpers made internal for MailOAuthService.
 //
 // Hand-rolled OAuth desktop loopback flow + Firebase token exchange.
 // Avoids dragging Google.Apis.Auth + dependencies into the desktop bundle.
@@ -387,7 +388,7 @@ public sealed class FirebaseAuthService : IAuthService
     // Utilities
     // --------------------------------------------------------------------- //
 
-    private static int GetFreeLoopbackPort()
+    internal static int GetFreeLoopbackPort()
     {
         var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
@@ -395,7 +396,7 @@ public sealed class FirebaseAuthService : IAuthService
         finally { l.Stop(); }
     }
 
-    private static (string verifier, string challenge) GeneratePkce()
+    internal static (string verifier, string challenge) GeneratePkce()
     {
         var verifier = RandomToken(64);
         using var sha = SHA256.Create();
@@ -404,7 +405,7 @@ public sealed class FirebaseAuthService : IAuthService
         return (verifier, challenge);
     }
 
-    private static string RandomToken(int bytes)
+    internal static string RandomToken(int bytes)
     {
         var buf = new byte[bytes];
         RandomNumberGenerator.Fill(buf);
@@ -414,7 +415,7 @@ public sealed class FirebaseAuthService : IAuthService
     private static string Base64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private static async Task WriteBrowserPageAsync(
+    internal static async Task WriteBrowserPageAsync(
         HttpListenerContext context, bool success, string? errorDetail, CancellationToken ct)
     {
         // Inline, no external assets. Matches the app's dark theme + accent.
@@ -474,7 +475,7 @@ public sealed class FirebaseAuthService : IAuthService
         context.Response.OutputStream.Close();
     }
 
-    private static void OpenBrowser(string url)
+    internal static void OpenBrowser(string url)
     {
         // ProcessStartInfo with UseShellExecute=true → default browser handles https://
         Process.Start(new ProcessStartInfo

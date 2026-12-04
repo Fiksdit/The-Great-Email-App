@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 10
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 10: XOAUTH2 login for Microsoft / Google accounts (P3-4).
 // Rev 9: MarkAllSeenAsync — whole-folder mark read in one connection.
 // MailKit-backed IMAP. Single-shot operations: open → do → close. We do NOT
 // hold a long-lived connection in Phase 2 — IDLE / push lands in Phase 5.
@@ -9,6 +10,7 @@ using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
 using MailKit.Security;
+using GreatEmailApp.Core.Auth;
 using GreatEmailApp.Core.Models;
 using MimeKit;
 
@@ -16,6 +18,11 @@ namespace GreatEmailApp.Core.Services;
 
 public sealed class ImapService : IImapService
 {
+    private readonly IMailTokenSource? _tokens;
+
+    /// <param name="tokens">Access tokens for OAuth accounts; null = password accounts only.</param>
+    public ImapService(IMailTokenSource? tokens = null) => _tokens = tokens;
+
     public async Task<Result<bool>> TestConnectionAsync(Account account, string password, CancellationToken ct = default)
     {
         try
@@ -745,7 +752,7 @@ public sealed class ImapService : IImapService
 
     // ─── helpers ──────────────────────────────────────────────────────
 
-    private static async Task ConnectAndAuthenticateAsync(
+    private async Task ConnectAndAuthenticateAsync(
         ImapClient client, Account account, string password, CancellationToken ct)
     {
         var options = account.ImapEncryption switch
@@ -757,6 +764,24 @@ public sealed class ImapService : IImapService
         };
 
         await client.ConnectAsync(account.ImapHost, account.ImapPort, options, ct);
+        if (MailAuthMethod.IsOAuth(account.AuthMethod))
+        {
+            // "password" is only the Credential Manager marker here.
+            var token = await MailAuthMethod.RequireAccessTokenAsync(_tokens, account, ct);
+            var user = string.IsNullOrWhiteSpace(account.Username) ? account.EmailAddress : account.Username;
+            try
+            {
+                await client.AuthenticateAsync(new SaslMechanismOAuth2(user, token), ct);
+            }
+            catch (AuthenticationException)
+            {
+                // The generic "check your username and password" would mislead here.
+                throw new System.Security.Authentication.AuthenticationException(
+                    $"The mail server refused the {MailAuthMethod.ProviderName(account.AuthMethod)} sign-in for {account.EmailAddress}. " +
+                    "Make sure IMAP is turned on for this mailbox, then try signing in again.");
+            }
+            return;
+        }
         await client.AuthenticateAsync(account.Username, password, ct);
     }
 

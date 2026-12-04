@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Config/AppConfig.cs
-// Created: 2026-04-30 | Revised: 2026-04-30 | Rev: 1
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 2
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 2: optional MicrosoftOAuth (mail sign-in, P3-4).
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,7 +16,9 @@ namespace GreatEmailApp.Core.Config;
 /// </summary>
 public sealed record AppConfig(
     [property: JsonPropertyName("Firebase")]    FirebaseOptions Firebase,
-    [property: JsonPropertyName("GoogleOAuth")] GoogleOAuthOptions GoogleOAuth)
+    [property: JsonPropertyName("GoogleOAuth")] GoogleOAuthOptions GoogleOAuth,
+    // Optional: without a client ID, "Sign in with Microsoft" says it isn't set up.
+    [property: JsonPropertyName("MicrosoftOAuth")] MicrosoftOAuthOptions? MicrosoftOAuth = null)
 {
     public static AppConfig Load(string path)
     {
@@ -61,3 +64,6 @@ public sealed record FirebaseOptions(
     string AppId);
 
 public sealed record GoogleOAuthOptions(string DesktopClientId, string DesktopClientSecret);
+
+/// <summary>Azure app registration (public client, no secret) for Outlook.com / Microsoft 365 mail.</summary>
+public sealed record MicrosoftOAuthOptions(string? ClientId);

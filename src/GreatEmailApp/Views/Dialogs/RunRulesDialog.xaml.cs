@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/RunRulesDialog.xaml.cs
-// Created: 2026-11-21 | Revised: 2026-11-21 | Rev: 1
+// Created: 2026-11-21 | Revised: 2026-12-04 | Rev: 2
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // "Run rules now" with a scope (roadmap P2-1a): all accounts or one, inbox /
@@ -211,7 +211,7 @@ public partial class RunRulesDialog : Window
             return;
         }
 
-        if (rules.Any(r => r.Actions.Any(a => a.IsPermanentDelete))
+        if (rules.Any(r => r.Actions.Any(a => a.ExpungesNow))
             && MessageBox.Show(this,
                    $"Some of these rules permanently delete mail (it won't go to Trash).\n\n" +
                    $"They'll run on {targets.Count} folder(s). Continue?",

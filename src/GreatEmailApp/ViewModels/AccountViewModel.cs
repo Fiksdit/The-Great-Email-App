@@ -1,10 +1,11 @@
 // FILE: src/GreatEmailApp/ViewModels/AccountViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 2
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using GreatEmailApp.Core.Auth;
 using GreatEmailApp.Core.Models;
 
 namespace GreatEmailApp.ViewModels;
@@ -19,6 +20,12 @@ public partial class AccountViewModel : ObservableObject
     [ObservableProperty] private bool needsPassword;
 
     public Account Model { get; }
+
+    /// <summary>Microsoft / Google sign-in instead of a password (P3-4).</summary>
+    public bool IsOAuth => MailAuthMethod.IsOAuth(Model.AuthMethod);
+    /// <summary>Sidebar prompt when this PC can't log in to the account.</summary>
+    public string CredentialPromptLead => IsOAuth ? "Sign-in needed · " : "Password needed · ";
+    public string CredentialPromptAction => IsOAuth ? $"Sign in with {MailAuthMethod.ProviderName(Model.AuthMethod)}" : "Enter password";
     public ObservableCollection<FolderViewModel> Folders { get; }
 
     public string DisplayName => Model.DisplayName;

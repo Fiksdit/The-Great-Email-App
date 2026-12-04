@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/Converters/Converters.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 3
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System;
@@ -144,7 +144,8 @@ public sealed class RuleSummaryConverter : IValueConverter
                 GreatEmailApp.Core.Models.RuleAction.MarkRead => "Mark as read",
                 GreatEmailApp.Core.Models.RuleAction.Flag when a.IsPriority => "Mark priority",
                 GreatEmailApp.Core.Models.RuleAction.Flag => "Flag for review",
-                GreatEmailApp.Core.Models.RuleAction.Delete when a.IsPermanentDelete => "Delete permanently",
+                GreatEmailApp.Core.Models.RuleAction.Delete when a.ExpungesNow => "Delete permanently",
+                GreatEmailApp.Core.Models.RuleAction.Delete when a.IsPermanentDelete => "Delete permanently (paused: goes to Trash)",
                 GreatEmailApp.Core.Models.RuleAction.Delete => "Move to Trash",
                 _ => a.Type.ToString(),
             });

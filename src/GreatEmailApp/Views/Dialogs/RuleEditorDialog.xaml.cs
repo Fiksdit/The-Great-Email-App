@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/RuleEditorDialog.xaml.cs
-// Created: 2026-05-01 | Revised: 2026-11-21 | Rev: 3
+// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 //
 // Single-rule editor — name + match radio + dynamic conditions/actions rows.
@@ -170,7 +170,7 @@ public partial class RuleEditorDialog : Window
         }
 
         // Permanent delete is irreversible — confirm once when the rule uses it.
-        if (Result.Actions.Any(a => a.IsPermanentDelete)
+        if (Result.Actions.Any(a => a.ExpungesNow)
             && MessageBox.Show(this,
                    "This rule permanently deletes matching mail. It won't go to Trash and can't be recovered.\n\n" +
                    "It also applies when you click \"Run rules now\". Save it?",
@@ -378,7 +378,8 @@ public partial class RuleEditorDialog : Window
         new(RuleAction.Flag, RuleActionItem.PriorityValue, "Mark priority (alert)"),
         new(RuleAction.Flag, "", "Flag for review"),
         new(RuleAction.Delete, "", "Move to Trash"),
-        new(RuleAction.Delete, RuleActionItem.PermanentDeleteValue, "Delete permanently (skip Trash)"),
+        new(RuleAction.Delete, RuleActionItem.PermanentDeleteValue,
+            RuleActionItem.PermanentDeletePaused ? "Delete permanently (paused: goes to Trash)" : "Delete permanently (skip Trash)"),
     };
 
     private static ComboBox LabeledCombo<T>(Choice<T>[] choices, T initial) where T : struct, Enum => new()

@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Services/JsonAccountStore.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 4
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // Persists Account[] to %LOCALAPPDATA%\GreatEmailApp\accounts.json. No passwords.
 // Folders[] inside Account are NOT persisted (server is the source of truth) — see [JsonIgnore]
@@ -83,13 +83,15 @@ public sealed class JsonAccountStore : IAccountStore
         bool SyncSettings,
         // P2-2 signatures. Optional so files written before them still load.
         string? SignatureNew = null,
-        string? SignatureReply = null)
+        string? SignatureReply = null,
+        // P3-4 OAuth mail sign-in. Optional so older files / cloud docs still load.
+        string? AuthMethod = null)
     {
         public static AccountDto From(Account a) => new(
             a.Id, a.DisplayName, a.EmailAddress, a.Initials, a.Color, a.IsPrimary,
             a.ImapHost, a.ImapPort, a.ImapEncryption,
             a.SmtpHost, a.SmtpPort, a.SmtpEncryption,
-            a.Username, a.SyncSettings, a.SignatureNew, a.SignatureReply);
+            a.Username, a.SyncSettings, a.SignatureNew, a.SignatureReply, a.AuthMethod);
 
         public Account ToAccount() => new()
         {
@@ -111,6 +113,7 @@ public sealed class JsonAccountStore : IAccountStore
             SyncSettings = SyncSettings,
             SignatureNew = SignatureNew ?? "",
             SignatureReply = SignatureReply ?? "",
+            AuthMethod = AuthMethod ?? "",
             Status = AccountStatus.Offline,
         };
     }

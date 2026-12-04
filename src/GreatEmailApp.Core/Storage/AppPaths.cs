@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Storage/AppPaths.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 8
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 namespace GreatEmailApp.Core.Storage;
@@ -39,6 +39,12 @@ public static class AppPaths
     /// Written by IAuthService after a successful Google sign-in. Per rulebook §7A.
     /// </summary>
     public static string AuthDat     => Path.Combine(Root, "auth.dat");
+
+    /// <summary>
+    /// DPAPI-encrypted refresh tokens for "Sign in with Microsoft / Google" mail
+    /// accounts, one {accountId}.dat each. Local-only, never synced (P3-4).
+    /// </summary>
+    public static string MailTokensFolder => Path.Combine(Root, "mail-tokens");
 
     /// <summary>
     /// SyncCoordinator's local bookkeeping (last-pushed timestamp, etc).

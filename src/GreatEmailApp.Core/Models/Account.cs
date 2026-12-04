@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Models/Account.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 2
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 namespace GreatEmailApp.Core.Models;
@@ -43,6 +43,13 @@ public sealed class Account
     public string Username { get; set; } = "";
     // NOTE: password never lives on this model — stored in Windows Credential Manager
     // keyed by Account.Id. See §7 Auth Flow.
+
+    /// <summary>
+    /// How this account logs in: "" = password, "microsoft" / "google" = OAuth
+    /// (see Auth/MailAuthMethod). A string because synced enums are frozen.
+    /// Synced; an older client that saves accounts.json drops it.
+    /// </summary>
+    public string AuthMethod { get; set; } = "";
 
     public List<Folder> Folders { get; set; } = new();
 

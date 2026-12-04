@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Notifications/NewMailPoller.cs
-// Created: 2026-04-30 | Revised: 2026-11-21 | Rev: 3
+// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 4: each poll written to ActivityLog (duration, new UIDs, skips, failures).
 //
 // Background poller: every Settings.SyncIntervalMinutes, walks each account's
 // inbox and diffs the recent UID list against the per-account "last seen"
@@ -96,7 +97,12 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
 
     public async Task PollOnceAsync(CancellationToken ct = default)
     {
-        if (!await _pollGate.WaitAsync(0, ct).ConfigureAwait(false)) return; // already polling
+        if (!await _pollGate.WaitAsync(0, ct).ConfigureAwait(false))
+        {
+            ActivityLog.Write("POLL", "skipped: previous poll still running");
+            return; // already polling
+        }
+        var cycle = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             EnsureStateLoaded();
@@ -118,9 +124,11 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
             // Polling is best-effort. Don't let a transient network glitch take
             // down the timer loop.
             Console.Error.WriteLine($"[NewMailPoller] {ex.Message}");
+            ActivityLog.Write("POLL", $"cycle error: {ex.Message}");
         }
         finally
         {
+            ActivityLog.Write("POLL", $"cycle done in {cycle.ElapsedMilliseconds} ms; next in {Math.Max(1, _settings.SyncIntervalMinutes)} min");
             _pollGate.Release();
             Reschedule();
         }
@@ -129,12 +137,17 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
     private async Task PollOneAsync(Account account, CancellationToken ct)
     {
         var creds = _creds.Read(account.Id);
-        if (creds is null) return;
+        if (creds is null) { ActivityLog.Write("POLL", $"{account.EmailAddress}: no password on this PC, skipped"); return; }
 
         var inboxPath = "INBOX"; // MailKit: case-insensitive but uppercase is canonical
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = await _imap.ListMessagesAsync(account, creds.Value.Password,
             inboxPath, RecentMessageLimit, ct).ConfigureAwait(false);
-        if (result is not Result<List<Message>>.Ok ok) return;
+        if (result is not Result<List<Message>>.Ok ok)
+        {
+            ActivityLog.Write("POLL", $"{account.EmailAddress} {inboxPath}: failed after {sw.ElapsedMilliseconds} ms: {result.AsError}");
+            return;
+        }
 
         var seenSet = _seen.GetOrAdd(account.Id, _ => new HashSet<uint>());
         var firstSeed = seenSet.Count == 0;
@@ -148,6 +161,9 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
             .Where(u => u.HasValue && !seenSet.Contains(u.Value))
             .Select(u => u!.Value)
             .ToHashSet();
+
+        ActivityLog.Write("POLL", $"{account.EmailAddress} {inboxPath}: {ok.Value.Count} msgs in {sw.ElapsedMilliseconds} ms, " +
+            (newUids is null ? "first poll (baseline)" : newUids.Count == 0 ? "nothing new" : $"{newUids.Count} new: uid {string.Join(",", newUids)}"));
 
         // Hand the full envelope set to anyone listening (search indexer, etc.)
         // before we start filtering for notifications.

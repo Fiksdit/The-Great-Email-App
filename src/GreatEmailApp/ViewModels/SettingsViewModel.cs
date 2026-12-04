@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/SettingsViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 10
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 11
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.Collections.ObjectModel;
@@ -481,6 +481,7 @@ public partial class SettingsViewModel : ObservableObject
         foreach (var r in remaining) ManagedAccounts.Add(r);
         _accountStore.Save(remaining);
         try { _creds.Delete(a.Id); } catch { /* already gone, fine */ }
+        App.MailOAuth?.Forget(a.Id);   // Microsoft / Google sign-in token file, if any
     }
 
     // --------------------------------------------------------------------- //

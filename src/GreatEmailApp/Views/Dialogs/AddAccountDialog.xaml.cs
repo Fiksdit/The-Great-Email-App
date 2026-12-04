@@ -1,9 +1,11 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/AddAccountDialog.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-04-29 | Rev: 1
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 2
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 2: Sign in with Microsoft / Google — browser sign-in, test, save (P3-4).
 
 using System.Threading;
 using System.Windows;
+using GreatEmailApp.Core.Auth;
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Services;
 using GreatEmailApp.ViewModels;
@@ -68,6 +70,101 @@ public partial class AddAccountDialog : Window
             // NOTE: pwd reference is local; nothing else holds it. PasswordBox
             // keeps its own SecureString-backed copy until the window closes.
         }
+    }
+
+    private void MicrosoftSignIn_Click(object sender, RoutedEventArgs e) => _ = SignInAndAddAsync(MailAuthMethod.Microsoft);
+    private void GoogleSignIn_Click(object sender, RoutedEventArgs e) => _ = SignInAndAddAsync(MailAuthMethod.Google);
+
+    /// <summary>
+    /// Browser sign-in → fill the form → test IMAP with the token → save the
+    /// account. The refresh token is kept only if the test passes.
+    /// </summary>
+    private async Task SignInAndAddAsync(string method)
+    {
+        var name = MailAuthMethod.ProviderName(method);
+        if (!App.MailOAuth.IsConfigured(method))
+        {
+            MessageBox.Show(this,
+                $"{name} sign-in isn't set up in this copy of the app yet (it needs the app's {name} client ID in appsettings.json).",
+                "Add Account", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        SetBusy(true);
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        Account? account = null;
+        try
+        {
+            _vm.TestStatus = TestStatus.Testing;
+            _vm.TestMessage = $"Waiting for you to sign in to {name} in your browser…";
+            var hint = _vm.EmailAddress.Contains('@') ? _vm.EmailAddress : null;
+            var signIn = await App.MailOAuth.SignInAsync(method, hint, ct);
+            if (IsLoaded) Activate();   // bring the dialog back in front of the browser
+            if (signIn is Result<MailSignInResult>.Fail sf)
+            {
+                _vm.TestStatus = TestStatus.Failed;
+                _vm.TestMessage = sf.Error;
+                return;
+            }
+            var result = ((Result<MailSignInResult>.Ok)signIn).Value;
+
+            var already = _accountStore.LoadAll().FirstOrDefault(a =>
+                string.Equals(a.EmailAddress, result.EmailAddress, StringComparison.OrdinalIgnoreCase));
+            if (already is not null)
+            {
+                _vm.TestStatus = TestStatus.Failed;
+                _vm.TestMessage = $"{result.EmailAddress} is already in the app. To fix its sign-in, use \"Sign in again\" under it in the sidebar.";
+                return;
+            }
+
+            _vm.ApplySignIn(result);
+            account = _vm.ToAccount();   // one Id for the token file and the saved account
+            App.MailOAuth.SaveSignIn(account.Id, result);
+
+            var marker = MailAuthMethod.CredentialMarker(method);
+            _vm.TestMessage = $"Signed in as {result.EmailAddress}. Checking the mailbox…";
+            using var testCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            testCts.CancelAfter(TimeSpan.FromSeconds(30));
+            var test = await App.Imap.TestConnectionAsync(account, marker, testCts.Token);
+            if (test is Result<bool>.Fail tf)
+            {
+                App.MailOAuth.Forget(account.Id);
+                account = null;
+                _vm.ClearSignIn();
+                _vm.TestStatus = TestStatus.Failed;
+                _vm.TestMessage = tf.Error;
+                return;
+            }
+
+            var existing = _accountStore.LoadAll().ToList();
+            existing.Add(account);
+            _accountStore.Save(existing);
+            // A marker, not a password — keeps every "has credentials?" check working.
+            // Not pushed to the password vault: a sign-in can't move between PCs.
+            _creds.Save(account.Id, account.Username, marker);
+
+            Result = account;
+            DialogResult = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            if (account is not null) App.MailOAuth.Forget(account.Id);
+            _vm.ClearSignIn();
+            _vm.TestStatus = TestStatus.Failed;
+            _vm.TestMessage = ex is OperationCanceledException ? "Cancelled." : $"Sign-in failed: {ex.Message}";
+        }
+        finally
+        {
+            if (IsLoaded) SetBusy(false);
+        }
+    }
+
+    private void SetBusy(bool busy)
+    {
+        MicrosoftBtn.IsEnabled = GoogleBtn.IsEnabled = TestBtn.IsEnabled = SaveBtn.IsEnabled = !busy;
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)

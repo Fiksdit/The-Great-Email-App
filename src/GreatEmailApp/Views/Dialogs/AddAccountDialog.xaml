@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Views/Dialogs/AddAccountDialog.xaml
-     Created: 2026-04-29 | Revised: 2026-04-29 | Rev: 1
-     Changed by: Claude Opus 4.7 on behalf of James Reed
+     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 2
+     Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 2: "Sign in with Microsoft / Google" block above the manual form (P3-4).
      Modal for IMAP/SMTP account setup. Mirrors the design's AddAccountModal layout:
      name + email at the top, IMAP block, SMTP block, sync toggle, footer with
      Cancel / Test Connection / Add Account. -->
@@ -12,7 +13,7 @@
         xmlns:conv="clr-namespace:GreatEmailApp.Converters"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         Title="Add IMAP Account"
-        Height="640" Width="600"
+        Height="740" Width="600"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{DynamicResource AppBackgroundBrush}"
@@ -89,6 +90,25 @@
         <!-- Body -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,14">
             <StackPanel>
+                <!-- Quick sign-in (P3-4): no password, servers filled in. -->
+                <Border Background="{DynamicResource Pane2BackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        CornerRadius="6" Padding="14,12" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="Outlook.com, Hotmail, Microsoft 365 or Gmail?" FontWeight="SemiBold" FontSize="13" />
+                        <TextBlock Text="Sign in with the provider in your browser instead of typing a password. The servers are filled in and the account is added for you."
+                                   FontSize="11" Foreground="{DynamicResource TertiaryTextBrush}"
+                                   TextWrapping="Wrap" Margin="0,2,0,10" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="MicrosoftBtn" Style="{StaticResource SubtleButton}" Padding="14,7" Margin="0,0,8,0"
+                                    Content="Sign in with Microsoft" Click="MicrosoftSignIn_Click" />
+                            <Button x:Name="GoogleBtn" Style="{StaticResource SubtleButton}" Padding="14,7"
+                                    Content="Sign in with Google" Click="GoogleSignIn_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock Style="{StaticResource SectionLabel}" Text="OR SET UP WITH A PASSWORD" Margin="0,0,0,8" />
+
                 <!-- Name + email -->
                 <Grid>
                     <Grid.ColumnDefinitions>

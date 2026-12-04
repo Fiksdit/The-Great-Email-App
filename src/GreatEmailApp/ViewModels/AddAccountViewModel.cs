@@ -1,10 +1,12 @@
 // FILE: src/GreatEmailApp/ViewModels/AddAccountViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 3
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 4: Sign in with Microsoft / Google (P3-4); Gmail + Outlook.com server autofill.
 
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using GreatEmailApp.Core.Auth;
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Services;
 
@@ -30,6 +32,9 @@ public partial class AddAccountViewModel : ObservableObject
     [ObservableProperty] private MailEncryption smtpEncryption = MailEncryption.SslTls;
 
     [ObservableProperty] private string username = "";
+
+    /// <summary>"" = password; set by <see cref="ApplySignIn"/> for Microsoft / Google.</summary>
+    public string AuthMethod { get; private set; } = MailAuthMethod.Password;
 
     // NOTE: ComboBox.SelectedValue + SelectedValuePath proved fragile across XAML init
     // ordering (the dropdowns rendered blank). Switched to SelectedItem on a wrapper
@@ -91,10 +96,15 @@ public partial class AddAccountViewModel : ObservableObject
         {
             if (!_userEditedUsername)    Username = value;
             // Both IMAP and SMTP live on mail.{domain} for our hosting (fiksdit.com
-            // and most cPanel-style providers). Users on Gmail/Outlook will edit
-            // these manually, which is fine — _userEditedXHost stops the autofill.
-            if (!_userEditedImapHost)    ImapHost = $"mail.{domain}";
-            if (!_userEditedSmtpHost)    SmtpHost = $"mail.{domain}";
+            // and most cPanel-style providers). Gmail and Outlook.com have their own
+            // servers; anything else the user edits — _userEditedXHost stops the autofill.
+            var known = KnownServers(domain);
+            if (!_userEditedImapHost)    ImapHost = known?.Imap ?? $"mail.{domain}";
+            if (!_userEditedSmtpHost)
+            {
+                SmtpHost = known?.Smtp ?? $"mail.{domain}";
+                if (known is not null) SetSmtp(known.Value.SmtpPort, known.Value.SmtpEnc);
+            }
             if (!_userEditedDisplayName) DisplayName = char.ToUpper(value[0]) + value[1..at];
         }
         finally { _autoFilling = false; }
@@ -126,6 +136,57 @@ public partial class AddAccountViewModel : ObservableObject
         return result;
     }
 
+    /// <summary>Public mail services whose servers aren't mail.{domain}.</summary>
+    internal static (string Imap, string Smtp, int SmtpPort, MailEncryption SmtpEnc)? KnownServers(string domain) =>
+        domain.ToLowerInvariant() switch
+        {
+            "gmail.com" or "googlemail.com" =>
+                ("imap.gmail.com", "smtp.gmail.com", 465, MailEncryption.SslTls),
+            "outlook.com" or "hotmail.com" or "live.com" or "msn.com" =>
+                ("outlook.office365.com", "smtp-mail.outlook.com", 587, MailEncryption.StartTls),
+            _ => null,
+        };
+
+    private void SetSmtp(int port, MailEncryption enc)
+    {
+        SmtpPort = port;
+        SelectedSmtpOption = EncryptionOptions.First(o => o.Value == enc);
+    }
+
+    /// <summary>
+    /// Fill the form from a completed Microsoft / Google sign-in: the address it
+    /// was for, that provider's servers, and the OAuth login method.
+    /// </summary>
+    public void ApplySignIn(MailSignInResult signIn)
+    {
+        AuthMethod = signIn.Method;
+        EmailAddress = signIn.EmailAddress;   // runs the autofill above
+        if (!_userEditedDisplayName && !string.IsNullOrWhiteSpace(signIn.DisplayName))
+        {
+            _autoFilling = true;
+            try { DisplayName = signIn.DisplayName!; } finally { _autoFilling = false; }
+        }
+        Username = signIn.EmailAddress;
+        if (signIn.Method == MailAuthMethod.Microsoft)
+        {
+            // Covers Microsoft 365 work addresses too, not only outlook.com.
+            ImapHost = "outlook.office365.com";
+            SmtpHost = "smtp-mail.outlook.com";
+            SetSmtp(587, MailEncryption.StartTls);
+        }
+        else
+        {
+            ImapHost = "imap.gmail.com";
+            SmtpHost = "smtp.gmail.com";
+            SetSmtp(465, MailEncryption.SslTls);
+        }
+        ImapPort = 993;
+        SelectedImapOption = EncryptionOptions.First(o => o.Value == MailEncryption.SslTls);
+    }
+
+    /// <summary>Back to a password account after a sign-in that didn't work out.</summary>
+    public void ClearSignIn() => AuthMethod = MailAuthMethod.Password;
+
     public Account ToAccount()
     {
         var initials = MakeInitials(string.IsNullOrWhiteSpace(DisplayName) ? EmailAddress : DisplayName);
@@ -145,6 +206,7 @@ public partial class AddAccountViewModel : ObservableObject
             SmtpEncryption = SmtpEncryption,
             Username = string.IsNullOrWhiteSpace(Username) ? EmailAddress : Username,
             SyncSettings = SyncSettings,
+            AuthMethod = AuthMethod,
         };
     }
 
