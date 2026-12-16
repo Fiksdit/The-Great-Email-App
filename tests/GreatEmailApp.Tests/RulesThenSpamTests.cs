@@ -79,6 +79,28 @@ public class RulesThenSpamTests
     }
 
     [Fact]
+    public async Task ApplyAsync_RaisesMailMoved_WithDestinations()
+    {
+        var (rules, _, _) = BuildRules(true, VendorRule(moves: true));
+        MailMovedEvent? seen = null;
+        rules.MailMoved += (_, e) => seen = e;
+        await rules.ApplyAsync(Acct, "INBOX", new[] { Make.Msg("Vendor", "ads@vendor.com", id: "7") });
+        Assert.NotNull(seen);
+        Assert.Equal("INBOX", seen!.SourceFolder);
+        Assert.Equal(new[] { "INBOX.Vendor" }, seen.Destinations);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_NoMove_NoMailMoved()
+    {
+        var (rules, _, _) = BuildRules(true, VendorRule(moves: false));
+        bool raised = false;
+        rules.MailMoved += (_, _) => raised = true;
+        await rules.ApplyAsync(Acct, "INBOX", new[] { Make.Msg("Vendor", "ads@vendor.com", id: "7") });
+        Assert.False(raised);
+    }
+
+    [Fact]
     public async Task PermanentDeleteRule_WhilePaused_MovesToTrashInstead()
     {
         Assert.True(RuleActionItem.PermanentDeletePaused);

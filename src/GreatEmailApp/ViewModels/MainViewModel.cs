@@ -1,7 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 21
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 22
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // Rev 21: Microsoft / Google accounts with no sign-in on this PC show "Sign in with …" (P3-4).
+// Rev 22: unread badges refresh from the server after rules file mail into folders.
 // Rev 20: MoveToFolder refuses a folder in another account (drag-and-drop can reach one).
 // Also: Mark all as read is one server command for the whole folder (MarkAllSeenAsync).
 
@@ -322,7 +323,80 @@ public partial class MainViewModel : ObservableObject
                 Application.Current?.Dispatcher.BeginInvoke(new Action(() => OnInboxPolled(ev)));
         }
 
+        // Rules file mail into folders on the server; without this the
+        // destination's unread badge stayed at its startup value (Cheryl's
+        // folder showed nothing with 4 unread). Refresh that account's counts.
+        if (App.RulesEngine is not null)
+        {
+            App.RulesEngine.MailMoved += (_, ev) =>
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() => ScheduleFolderCountRefresh(ev.Account.Id)));
+        }
+
         UpdateSyncIndicator(null);
+    }
+
+    private readonly Dictionary<string, CancellationTokenSource> _countRefresh = new();
+
+    /// <summary>
+    /// Re-read one account's unread counts from the server a moment from now.
+    /// A run of rule moves (one event per poll folder) collapses into one refresh.
+    /// UI thread only.
+    /// </summary>
+    private void ScheduleFolderCountRefresh(string accountId)
+    {
+        if (_countRefresh.TryGetValue(accountId, out var old)) old.Cancel();
+        var cts = new CancellationTokenSource();
+        _countRefresh[accountId] = cts;
+        _ = RefreshFolderCountsAsync(accountId, cts.Token);
+    }
+
+    private async Task RefreshFolderCountsAsync(string accountId, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(true);
+            var accountVm = Accounts.FirstOrDefault(a => a.Model.Id == accountId);
+            if (accountVm is null) return;
+            var creds = _creds.Read(accountId);
+            if (creds is null) return;
+
+            var res = await _imap.ListFoldersAsync(accountVm.Model, creds.Value.Password, ct).ConfigureAwait(true);
+            if (res is not Result<System.Collections.Generic.List<Folder>>.Ok ok || ct.IsCancellationRequested) return;
+
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            void Collect(IEnumerable<Folder> fs) { foreach (var f in fs) { if (!string.IsNullOrEmpty(f.FullPath)) counts[f.FullPath] = f.UnreadCount; Collect(f.Children); } }
+            Collect(ok.Value);
+
+            int changed = 0;
+            void Apply(IEnumerable<FolderViewModel> vms)
+            {
+                foreach (var vm in vms)
+                {
+                    if (counts.TryGetValue(vm.Model.FullPath, out var n) && n != vm.Model.UnreadCount)
+                    {
+                        vm.Model.UnreadCount = n;
+                        vm.OnUnreadChanged();
+                        changed++;
+                    }
+                    Apply(vm.Children);
+                }
+            }
+            Apply(accountVm.Folders);
+            ActivityLog.Write("COUNT", $"{accountVm.Model.EmailAddress}: unread badges refreshed after rule moves, {changed} changed");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[MainViewModel.RefreshFolderCounts] {ex.Message}");
+        }
+        finally
+        {
+            if (_countRefresh.TryGetValue(accountId, out var cur) && cur.Token == ct)
+            {
+                _countRefresh.Remove(accountId);
+                cur.Dispose();
+            }
+        }
     }
 
     /// <summary>

@@ -1,5 +1,5 @@
 <!-- FILE: src/GreatEmailApp/Controls/Sidebar.xaml
-     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
+     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 10
      Changed by: Claude Opus 5.5 on behalf of James Reed
      Account/folder tree. Accounts collapse/expand at top level. Folders nest
      recursively via a self-referential DataTemplate (FolderItemTemplate) — each
@@ -82,8 +82,9 @@
                                 Padding="7,1" CornerRadius="9"
                                 MinWidth="22" Height="18"
                                 Background="#EF4444"
-                                Visibility="{Binding UnreadCount, Converter={StaticResource UnreadVis}}">
-                            <TextBlock Text="{Binding UnreadCount}"
+                                ToolTip="{Binding BadgeTooltip}"
+                                Visibility="{Binding BadgeCount, Converter={StaticResource UnreadVis}}">
+                            <TextBlock Text="{Binding BadgeCount}"
                                        FontSize="11"
                                        FontWeight="SemiBold"
                                        Foreground="White"

@@ -1,5 +1,6 @@
 // FILE: src/GreatEmailApp.Core/Rules/IRulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-03 | Rev: 5
+// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 6
+// Rev 6: MailMoved — lets the sidebar refresh unread counts after rules file mail.
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using GreatEmailApp.Core.Models;
@@ -15,6 +16,9 @@ public sealed record RuleApplyResult(int Considered, int Matched, int ActionsRun
     public IReadOnlyCollection<string> HandledIds { get; init; } = Array.Empty<string>();
 }
 
+/// <summary>Rules moved mail out of <paramref name="SourceFolder"/> into these folders.</summary>
+public sealed record MailMovedEvent(Account Account, string SourceFolder, IReadOnlyCollection<string> Destinations);
+
 /// <summary>A "Mark priority" rule matched a message that just arrived.</summary>
 public sealed record PriorityMailEvent(Account Account, Message Message, string RuleName);
 
@@ -29,6 +33,10 @@ public interface IRulesEngine
 
     /// <summary>Raised after a rules run that flagged or marked priority on any message.</summary>
     event EventHandler? MarksApplied;
+
+    /// <summary>Raised (on a worker thread) after a rules run that moved any mail
+    /// into another folder, so the sidebar can refresh unread counts.</summary>
+    event EventHandler<MailMovedEvent>? MailMoved;
 
     /// <summary>
     /// Raised after rules have run on a poll, carrying the polled messages no

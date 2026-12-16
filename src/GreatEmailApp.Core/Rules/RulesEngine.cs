@@ -1,7 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 10
+// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 11
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // Rev 10: every rule action and spam sweep written to ActivityLog.
+// Rev 11: MailMoved after a run that filed mail (sidebar unread counts).
 // Rev 9: "Delete permanently" goes to Trash while RuleActionItem.PermanentDeletePaused.
 //
 // Manual mail-rules engine. v1 — conditions on From/To/Subject/Body, actions
@@ -40,6 +41,9 @@ public sealed class RulesEngine : IRulesEngine
 
     /// <summary>Raised after a run in which any Flag / Mark priority action succeeded.</summary>
     public event EventHandler? MarksApplied;
+
+    /// <inheritdoc/>
+    public event EventHandler<MailMovedEvent>? MailMoved;
 
     /// <inheritdoc/>
     public event EventHandler<MessagesPolledEvent>? PollProcessed;
@@ -220,6 +224,7 @@ public sealed class RulesEngine : IRulesEngine
         bool anyMarked = false;
         var errors = new List<string>();
         var handled = new HashSet<string>();
+        var movedTo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var msg in msgList)
         {
@@ -260,6 +265,8 @@ public sealed class RulesEngine : IRulesEngine
                     if (ran is Result<bool>.Ok && action.IsPriority && newUids is not null && newUids.Contains(uid))
                         RaisePriority(account, msg, rule);
                     if (ran is Result<bool>.Ok) actionsRun++;
+                    if (ran is Result<bool>.Ok && action.Type == RuleAction.MoveToFolder && !string.IsNullOrWhiteSpace(action.Value))
+                        movedTo.Add(action.Value.Trim());
                     // Only new arrivals or a manual run — the per-poll re-scan of
                     // recent inbox mail would otherwise re-fire this every cycle.
                     if (ran is Result<bool>.Ok && action.Type == RuleAction.Flag
@@ -279,6 +286,11 @@ public sealed class RulesEngine : IRulesEngine
         if (anyMarked)
         {
             try { MarksApplied?.Invoke(this, EventArgs.Empty); } catch { /* UI handler only */ }
+        }
+        if (movedTo.Count > 0)
+        {
+            try { MailMoved?.Invoke(this, new MailMovedEvent(account, folderPath, movedTo.ToList())); }
+            catch { /* UI handler only */ }
         }
         return Result.Ok(new RuleApplyResult(msgList.Count, matched, actionsRun, errors) { HandledIds = handled });
     }

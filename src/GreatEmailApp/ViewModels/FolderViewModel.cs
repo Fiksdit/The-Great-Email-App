@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/FolderViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-05-15 | Rev: 4
-// Changed by: Claude Opus 4.7 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 5
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: BadgeCount — a collapsed folder's badge includes unread mail in its
+// hidden subfolders (Federated › Cheryl Buist was invisible when collapsed).
 
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -19,6 +21,7 @@ public partial class FolderViewModel : ObservableObject
 
     public Folder Model { get; }
     public ObservableCollection<FolderViewModel> Children { get; }
+    public FolderViewModel? Parent { get; private set; }
 
     public string Id => Model.Id;
     public string Name => Model.Name;
@@ -33,11 +36,42 @@ public partial class FolderViewModel : ObservableObject
     public bool IsNested => Model.IsNested;
     public bool HasChildren => Children.Count > 0;
 
-    /// <summary>Re-emit unread bindings so the sidebar chip refreshes.</summary>
+    /// <summary>
+    /// The sidebar chip: this folder's own unread, plus — while collapsed — the
+    /// unread mail in its hidden subfolders, so filed mail can't hide. (Junk
+    /// subfolders count only when the Junk badge is turned on.) Actions such as
+    /// Mark all read still use <see cref="UnreadCount"/>, this folder alone.
+    /// </summary>
+    public int BadgeCount => IsExpanded || !HasChildren ? Model.UnreadCount : Model.UnreadCount + HiddenUnread(this);
+
+    /// <summary>True when the chip includes subfolder mail (tooltip wording).</summary>
+    public string BadgeTooltip => BadgeCount == Model.UnreadCount
+        ? $"{Model.UnreadCount} unread"
+        : $"{BadgeCount} unread, including {BadgeCount - Model.UnreadCount} in subfolders";
+
+    private static int HiddenUnread(FolderViewModel f)
+    {
+        int sum = 0;
+        foreach (var c in f.Children)
+        {
+            if (c.Model.Special != SpecialFolder.Junk || (App.Settings?.ShowJunkUnreadBadge ?? false))
+                sum += c.Model.UnreadCount;
+            sum += HiddenUnread(c);
+        }
+        return sum;
+    }
+
+    partial void OnIsExpandedChanged(bool value) => OnUnreadChanged();
+
+    /// <summary>Re-emit unread bindings so the sidebar chip refreshes — here and
+    /// on every ancestor, whose collapsed badge may include this folder.</summary>
     public void OnUnreadChanged()
     {
         OnPropertyChanged(nameof(UnreadCount));
         OnPropertyChanged(nameof(HasUnread));
+        OnPropertyChanged(nameof(BadgeCount));
+        OnPropertyChanged(nameof(BadgeTooltip));
+        Parent?.OnUnreadChanged();
     }
 
     public string IconKey => Model.Special switch
@@ -70,6 +104,6 @@ public partial class FolderViewModel : ObservableObject
             })
             .ThenBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase);
         foreach (var child in sortedKids)
-            Children.Add(new FolderViewModel(child));
+            Children.Add(new FolderViewModel(child) { Parent = this });
     }
 }
