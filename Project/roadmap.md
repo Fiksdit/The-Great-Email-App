@@ -138,7 +138,7 @@ Core email workflow that makes the app actually usable.
 | P3-1 | Per-sender remote-image trust list (synced) | 📋 PLANNED | |
 | P3-2 | Quick filters (unread/flagged/has-attachment) as global hotkeys | 📋 PLANNED | |
 | P3-3 | Markdown compose mode | 📋 PLANNED | |
-| P3-4 | OAuth2 IMAP (Google, Microsoft) for accounts that require it | 📋 PLANNED | |
+| P3-4 | OAuth2 IMAP (Google, Microsoft) for accounts that require it | 🔨 BUILT, not released | Code 2026-12-04 (`8abaa72`). Microsoft needs the Azure registration and Google needs test users first: [docs/mail-signin-setup.md](../docs/mail-signin-setup.md). Ships in v0.15.0 |
 | P3-5 | End-to-end encrypted notes attached to messages (local-only) | 📋 PLANNED | |
 | P3-6 | Plugin/extension API | 📋 PLANNED | |
 
@@ -255,6 +255,20 @@ Compose, search, notifications, HTML rendering.
 Customer-readable release notes. Newest first. Surfaced in **Settings → About → What's new** and on the GitHub Releases page. Internal `FIX-YYYY-MM-DD-NNN` IDs map to entries in `Project/logs/fix_log.md` for engineering context — this section is the user-friendly view.
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
+
+### v0.15.0 — DRAFT, not released yet (set the date when publishing)
+**What's new**
+- **Sign in with Google or Microsoft** when adding an account: Gmail, Hotmail, Outlook.com and Live accounts connect through your browser, with no app password. (Gmail sign-in works for invited testers until Google approves the app.)
+- Drag a message onto a folder to move it.
+- **Mark all as read** in one click, from the button above the message list.
+- The spam filter catches more fakes: a sender name that doesn't match the address, greetings using your email name ("Hi jreed"), "Dear Customer" mail and billing scams posing as known brands.
+- Unread counts update right after your rules move mail, and a collapsed folder shows the unread mail in its subfolders.
+- For now, rules and the spam sweep set to "delete permanently" move mail to Trash instead, so nothing is lost while they are checked. Your rule settings are kept.
+
+**Bug fixes**
+- Fixed: in dark mode some emails' dark text was unreadable.
+- Fixed: sent mail went to a second "Sent Messages" folder on some servers instead of the Sent folder Outlook uses.
+- Fixed: on PCs with Windows Smart App Control turned on, the app could close straight away with no message. Every file in the download is now signed, and if Windows still blocks one the app says so.
 
 ### v0.14.0 — 2026-12-04
 **What's new**

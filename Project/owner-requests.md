@@ -28,7 +28,7 @@ Add a line when James states a new preference; change one only when James change
 ### 2026-12-17 — Session names and setup, from The Great Accountant
 > "then I will have you go through my other apps and make changes to them to have them also use the session naming style or make them better once this one has been updated."
 
-- **Went to:** preflight Steps -1, 1.5 and 6; refresh; EOD Steps 4.5, 5, 6 to 6.5; this file; [needs-testing.md](needs-testing.md).
+- **Went to:** preflight Steps -1, 1.5 and 6; refresh; EOD Steps 4.5, 5, 6 to 6.5; this file; [needs-testing.md](needs-testing.md) rows 5, 8 and 9.
 
 ### 2026-12-17 — Folder cleanup
 > "check this folder real quick and see what the zip folder is ... i think it is just the files used to design the layout, and probably is not needed anymore, also check the rest of the app folder, and look for redundant or unnecessary files, but make sure you sync changes with github first"
@@ -48,3 +48,8 @@ Answering: sign every DLL in a release, and show a message when Windows blocks o
 
 - **Went to:** preflight Step 00 "Fast path" (Smart App Control note, setup for someone other than James); [needs-testing.md](needs-testing.md) row 6 and question 2.
 - Follow-up: James answered question 2 with "Yes, TAMI". `TAMISOFFICE` → `TAMI` added to the preflight Step -1 PC table; question removed.
+
+### 2026-12-17 — Gmail and Hotmail for Pam
+> "did the functionality get built for checking hotmail and gmail accounts, as Pam is getting ready to test the app, and those are her main accounts she uses for personal mail." Then: "Yes, prep it" (setup steps for Microsoft and Google sign-in, and a release with it).
+
+- **Went to:** [mail-signin-setup.md](../docs/mail-signin-setup.md); roadmap P3-4; [needs-testing.md](needs-testing.md) rows 5, 8 and 9.
