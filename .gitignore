@@ -34,7 +34,7 @@ _ReSharper*/
 *.[Rr]e[Ss]harper
 *.DotSettings.user
 
-# AI session logs — raw shorthand, local only (per project-guidelines)
+# AI session logs — raw shorthand, local only (rulebook §15)
 Project/sessions/session-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md
 
 # Local app data / runtime

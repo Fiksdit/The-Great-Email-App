@@ -1,5 +1,5 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 6
+**Version:** 1.0 · Revision 7
 **Updated:** 2026-12-17
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
@@ -119,15 +119,23 @@ The Great Email App/
 │   └── GreatEmailApp.sln
 ├── docs/
 │   └── design/                         # Original Claude Design mockup (HTML/JSX)
+├── tests/
+│   └── GreatEmailApp.Tests/            # xUnit tests (see rules below)
+├── scripts/                            # publish.ps1, release.ps1, SIGNING.md
 ├── Project/
 │   ├── rulebook.md                     # THIS FILE
 │   ├── roadmap.md
-│   ├── sessions/                       # gitignored daily logs
+│   ├── release-process.md
+│   ├── needs-testing.md                # what's waiting for the owner
+│   ├── owner-requests.md               # owner's requests, in their words
+│   ├── team/                           # sprint plans (/sprint)
+│   ├── sessions/                       # daily logs gitignored; summaries committed
 │   └── logs/
 │       └── fix_log.md                  # committed
 ├── .claude/
-│   └── skills/                         # in-project skills
-├── project-guidelines/                 # original templates (kept for reference)
+│   └── commands/                       # in-project skills (/preflight, /eod, ...)
+├── .githooks/
+│   └── pre-push                        # build + tests before every push
 └── README.md
 ```
 
@@ -443,7 +451,7 @@ Document inline:
 
 **File:** `Project/logs/fix_log.md`
 **Gitignored:** No — committed.
-**Format:** see template `project-guidelines/fix-log-TEMPLATE.md`. Every bug-class change gets a structured entry. The "Tried" field is mandatory.
+**Format:** see the Template section of `.claude/commands/log-fix.md` (the `/log-fix` skill). Every bug-class change gets a structured entry. The "Tried" field is mandatory.
 
 ---
 
