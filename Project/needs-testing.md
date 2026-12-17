@@ -25,7 +25,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 6 | Tami trying the app on her PC (`TAMISOFFICE`) | Tami runs v0.14.0 from the release zip on her Desktop with her fiksdit.com account. Ask her how it went after a few days. Smart App Control was turned off on that PC 2026-12-17 so the app could start | Her mail loads, she can send and reply, and it hasn't crashed | preflight Step 00 | 2026-12-17 |
 | 7 | Next release signs every file | On your dev PC, cut the next release with the new `scripts/release.ps1` (steps in `Project/release-process.md`), then run it on a PC with Smart App Control on | `release.ps1` ends with "every .exe / .dll is validly signed" (**done 2026-12-17 for a re-signed v0.14.0, 24/24 Valid**), and the app starts with Smart App Control on (**still to do**, on a PC that still has it on) | FIX-2026-12-17-002 | 2026-12-17 |
 | 8 | Add Pam (and you) as Gmail test users | Part B of [docs/mail-signin-setup.md](../docs/mail-signin-setup.md) | Her address is listed under Test users in Google Cloud | P3-4 | 2026-12-17 |
-| 9 | Gmail and Hotmail sign-in, before Pam tests | On v0.15.0: Add Account › Sign in with Google, then Sign in with Microsoft, with one of your own accounts each | Each account connects without a password, shows its mail, and sends a test email to yourself | P3-4 | 2026-12-04 |
+| 9 | Gmail and Hotmail sign-in, before Pam tests | On v0.15.0: Add Account › Sign in with Google, then Sign in with Microsoft, with one of your own accounts each | Each account connects without a password, shows its mail, and sends a test email to yourself. The sent email shows **once** in Sent; a server search on Gmail lists each email once | P3-4; FIX-2026-12-17-003 | 2026-12-04 |
 
 ---
 

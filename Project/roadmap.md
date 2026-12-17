@@ -268,6 +268,7 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 **Bug fixes**
 - Fixed: in dark mode some emails' dark text was unreadable.
 - Fixed: sent mail went to a second "Sent Messages" folder on some servers instead of the Sent folder Outlook uses.
+- Gmail and Hotmail accounts: sent mail is saved to Sent once (those services keep their own copy), and server search shows each Gmail email once instead of once per label.
 - Fixed: on PCs with Windows Smart App Control turned on, the app could close straight away with no message. Every file in the download is now signed, and if Windows still blocks one the app says so.
 
 ### v0.14.0 — 2026-12-04

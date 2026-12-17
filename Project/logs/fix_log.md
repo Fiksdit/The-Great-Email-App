@@ -4,6 +4,36 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-17-003 — Gmail/Hotmail: every sent email saved twice; Gmail server search shows each hit 2–3 times
+
+**Area:** `Services/ImapService.cs` · `AppendToSentAsync`, `SearchAllFoldersAsync`
+**Status:** ✅ Fixed (found in code review before Pam's Gmail/Hotmail test; not yet seen on a real account)
+**Priority:** P2
+
+**Symptom (expected):** On a Hotmail/Outlook.com account each sent message would appear twice in Sent. On Gmail, "Search server for more results" would list the same email once per label (Inbox, All Mail, Starred, Important).
+
+**Replicate:**
+1. Add a Hotmail or Gmail account (P3-4 sign-in) and send a message: Sent gets the server's copy and the app's copy.
+2. On Gmail, search the server for a sender whose mail is in the Inbox: the hit comes back from INBOX and [Gmail]/All Mail.
+
+**Root cause:** The app always IMAP-APPENDs a Sent copy after SMTP, but Gmail and Outlook.com / Microsoft 365 already file mail sent through their SMTP servers. The all-folder search deduped only by (folder, UID), and Gmail's \All / \Flagged / \Important folders hold copies of mail that is also in real folders.
+
+**Tried:**
+- Nothing — found by reading the code; Thunderbird users report the same Outlook.com duplicates (fix there: turn off "Place a copy in"). Fixed on first attempt.
+
+**Fix:** `ServerSavesSentCopy(account)` (SMTP host smtp.gmail.com / smtp.googlemail.com / smtp-mail.outlook.com / smtp.office365.com / smtp.outlook.com) skips the append. Search runs Gmail's virtual folders last and drops a hit whose Message-ID a real folder already returned; mail that is only in All Mail (archived) still shows.
+
+**Files changed:**
+- `src/GreatEmailApp.Core/Services/ImapService.cs` (Rev 11 → 12)
+- `tests/GreatEmailApp.Tests/SentCopyTests.cs` (new)
+
+**Rulebook:** §18 Search Quality (each email once in results).
+
+**Session:** 2026-12-17
+**Commit:** (this commit)
+
+---
+
 ## FIX-2026-12-17-002 — v0.14.0 closes silently on PCs with Smart App Control on (unsigned DLLs blocked)
 
 **Area:** `scripts/release.ps1` (release signing) · `App.xaml.cs` startup

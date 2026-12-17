@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 11
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 12
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 12: no Sent copy where the server saves its own (Gmail, Outlook.com / Microsoft 365);
+//         server search skips Gmail's All Mail / Starred / Important copies of a hit
+//         already found in a real folder.
 // Rev 11: AppendToSentAsync picks the Sent folder by name before \Sent special-use (KI-3).
 // Rev 10: XOAUTH2 login for Microsoft / Google accounts (P3-4).
 // Rev 9: MarkAllSeenAsync — whole-folder mark read in one connection.
@@ -304,6 +307,11 @@ public sealed class ImapService : IImapService
         Account account, string password, MimeKit.MimeMessage message,
         CancellationToken ct = default)
     {
+        // NOTE: Gmail and Outlook.com / Microsoft 365 put every message sent through
+        // their SMTP server into Sent themselves; a second copy here shows twice
+        // (Outlook.com) or collides with Gmail's own (2026-12-17, P3-4 prep).
+        if (ServerSavesSentCopy(account)) return Result.Ok(true);
+
         try
         {
             using var client = new ImapClient();
@@ -323,6 +331,18 @@ public sealed class ImapService : IImapService
             return Result.Ok(true);
         }
         catch (Exception ex) { return Result.Fail<bool>(SanitizeError(ex), ex); }
+    }
+
+    /// <summary>
+    /// True when the account's SMTP server files sent mail in Sent by itself
+    /// (Gmail, Outlook.com / Hotmail / Live, Microsoft 365), so the app must not
+    /// append its own copy.
+    /// </summary>
+    public static bool ServerSavesSentCopy(Account account)
+    {
+        var host = (account.SmtpHost ?? "").Trim().TrimEnd('.').ToLowerInvariant();
+        return host is "smtp.gmail.com" or "smtp.googlemail.com"
+                    or "smtp-mail.outlook.com" or "smtp.office365.com" or "smtp.outlook.com";
     }
 
     public async Task<Result<string>> CreateFolderAsync(
@@ -688,10 +708,22 @@ public sealed class ImapService : IImapService
             }
             catch { /* if namespace unavailable, fall back to INBOX-only */ }
 
+            // Gmail's All Mail / Starred / Important (\All, \Flagged, \Important)
+            // hold copies of mail that also sits in Inbox or a label. Search them
+            // last and drop a hit whose Message-ID a real folder already returned,
+            // so each email shows once. Mail only in All Mail (archived) still shows.
+            const FolderAttributes VirtualCopies =
+                FolderAttributes.All | FolderAttributes.Flagged | FolderAttributes.Important;
+            foldersToSearch = foldersToSearch
+                .OrderBy(f => (f.Attributes & VirtualCopies) != 0 ? 1 : 0)
+                .ToList();
+            var seenMessageIds = new HashSet<string>(StringComparer.Ordinal);
+
             var results = new List<Message>();
             var seenKeys = new HashSet<string>();
             foreach (var folder in foldersToSearch)
             {
+                bool virtualCopies = (folder.Attributes & VirtualCopies) != 0;
                 ct.ThrowIfCancellationRequested();
                 if (skipTrashAndJunk && (folder.Attributes & (FolderAttributes.Trash | FolderAttributes.Junk)) != 0)
                     continue;
@@ -715,8 +747,15 @@ public sealed class ImapService : IImapService
                             // from multiple labels; the (folder,uid) key keeps
                             // each occurrence distinct from the user's POV.
                             var key = folder.FullName + "|" + s.UniqueId.Id;
+                            var messageId = s.Envelope?.MessageId;
+                            if (virtualCopies && !string.IsNullOrEmpty(messageId)
+                                && seenMessageIds.Contains(messageId))
+                                continue;
                             if (seenKeys.Add(key))
+                            {
                                 results.Add(Map(s, account.Id, folder.FullName));
+                                if (!string.IsNullOrEmpty(messageId)) seenMessageIds.Add(messageId);
+                            }
                         }
                     }
                     if (folder.IsOpen)
