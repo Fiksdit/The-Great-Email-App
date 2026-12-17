@@ -1,0 +1,47 @@
+#!/bin/sh
+# FILE: .githooks/pre-push
+# Created: 2026-12-17 | Revised: 2026-12-17 | Rev: 1
+# Changed by: Claude Fable 5.2 on behalf of James Reed
+#
+# Runs the build and tests (about 11 seconds) before a push.
+# Turned on per PC by preflight Step 1: git config core.hooksPath .githooks
+#
+# NOTE: a push that only changes docs or Claude commands skips the checks.
+# NOTE: checks run on the files on disk, not on the commits being pushed.
+
+zero=0000000000000000000000000000000000000000
+need_checks=no
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue   # deleting a branch
+  base=$remote_sha
+  [ "$base" = "$zero" ] && base=$(git merge-base origin/main "$local_sha" 2>/dev/null)
+  # If the changed files can't be listed, run the checks.
+  if [ -z "$base" ] || ! files=$(git diff --name-only "$base" "$local_sha" 2>/dev/null); then
+    need_checks=yes
+    continue
+  fi
+  code=$(printf '%s\n' "$files" | grep -vE '^(Project|docs|\.claude)/|^[^/]*\.md$|^$')
+  [ -n "$code" ] && need_checks=yes
+done
+
+if [ "$need_checks" = no ]; then
+  echo "pre-push: docs only, checks skipped."
+  exit 0
+fi
+
+# A missing tool is a setup problem, not a failed check, so say which it is.
+PATH="$PATH:/c/Program Files/dotnet"
+if ! command -v dotnet >/dev/null 2>&1; then
+  echo "pre-push: STOPPED. dotnet isn't available here, so nothing was checked. Install the .NET 8 SDK (preflight Step 00), then push again."
+  exit 1
+fi
+
+echo "pre-push: build and tests..."
+if ! dotnet test tests/GreatEmailApp.Tests/GreatEmailApp.Tests.csproj --nologo -v q; then
+  echo "pre-push: STOPPED. The build and tests failed (above). Nothing was pushed. If it says a file is in use, close the dev build of the app and push again."
+  exit 1
+fi
+
+echo "pre-push: checks passed."
+exit 0

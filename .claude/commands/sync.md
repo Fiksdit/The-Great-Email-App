@@ -195,7 +195,7 @@ Any hit on the local-state grep is a HARD STOP — unstage immediately, those fi
 **Do NOT push until this passes. No exceptions.**
 
 ```bash
-"C:/Program Files/dotnet/dotnet.exe" build "E:/Apps/The-Great-Email-App/src/GreatEmailApp.sln" -c Debug -nologo
+"C:/Program Files/dotnet/dotnet.exe" build src/GreatEmailApp.sln -c Debug -nologo
 ```
 
 | Result | Action |

@@ -1,6 +1,6 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 5
-**Updated:** 2026-12-03
+**Version:** 1.0 · Revision 6
+**Updated:** 2026-12-17
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
 **Owner:** James Reed (coolman0804@outlook.com)
@@ -45,8 +45,14 @@
 - [ ] Check §8 Known Issues — is this already diagnosed?
 - [ ] Apply §2 Surgical Change Rule — touch only what's broken
 - [ ] Open or create today's session log — `Project/sessions/session-YYYY-MM-DD.md` (see §15)
+- [ ] Read the last session summary's "Next Session Must Do First", `Project/needs-testing.md` and `Project/owner-requests.md` (preflight Step 1.5)
 
 **AI Session — Ongoing:**
+- When the owner asks for something or states a preference → record it in `Project/owner-requests.md`, in their words, before doing the work
+- When finished work still needs the owner to check it (real mail, another PC) → add it to `Project/needs-testing.md` in the same commit
+- State the plan, then start. Stop for the owner only for the reasons listed in preflight Step 6
+- EOD isn't done until GitHub has every commit (EOD Step 6 gates)
+- Every push that changes code runs the build + tests first (`.githooks/pre-push`, turned on by preflight Step 1). Never bypass it without the owner's OK
 - After every non-trivial fix, discovery, or decision → append one line to the session log immediately
 - After any bug is resolved → append to `Project/logs/fix_log.md`
 - Do NOT wait until end of session — context compaction wipes chat memory
@@ -428,6 +434,8 @@ Document inline:
 - Open or create the log at session start
 - Append after every meaningful unit of work
 - Never batch at end of session
+
+**Session title (Claude app sidebar):** `<BOX> <MM/DD>[ <Nth>] ACT · TGEA[ · <brief>]`, e.g. `XPS 12/17 ACT · TGEA · spam checks`. Preflight Step -1 sets it (PC table and rules live there), EOD Step 6.5 changes `ACT` to `ARCH`. The AI only renames; archiving a session in the app is the owner's choice.
 
 ---
 

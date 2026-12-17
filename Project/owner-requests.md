@@ -1,0 +1,31 @@
+# Owner Requests and Preferences
+
+**Created:** 2026-12-17
+
+What James asked for, in James's own words, and how James likes to work. Committed, because session logs stay on one PC and Claude's memory does too. The idea comes from the fiksdit app, where a feature was asked for repeatedly over months and never written down anywhere.
+
+---
+
+## How James likes to work
+
+These apply on every PC. If Claude's memory on a PC says something different, this file wins. The same list is in James's other apps; a general change should be made in all of them.
+
+1. **Every question carries a recommendation.** Number the questions, keep them short and easy to answer by voice, so "go with your recommendations" settles them all.
+2. **Commit and push each finished piece** to `main` once its checks pass. Add what still needs James to [needs-testing.md](needs-testing.md) and say so.
+3. **Keep going; don't stop to ask for a go-ahead.** The only reasons to stop are in preflight Step 6.
+4. **Use what James already told you.** Don't add caveats that contradict it or ask for steps a code fix could have avoided.
+5. **"The screen" means the built-in Browser pane** in the Claude app, not a screenshot file. Look at what it shows now.
+6. **A screenshot James mentions** is in `C:\Users\jreed\OneDrive\Pictures\Screenshots`; read the newest few.
+
+Add a line when James states a new preference; change one only when James changes it.
+
+---
+
+## Requests (append-only)
+
+**When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
+
+### 2026-12-17 — Session names and setup, from The Great Accountant
+> "then I will have you go through my other apps and make changes to them to have them also use the session naming style or make them better once this one has been updated."
+
+- **Went to:** preflight Steps -1, 1.5 and 6; refresh; EOD Steps 4.5, 5, 6 to 6.5; this file; [needs-testing.md](needs-testing.md).

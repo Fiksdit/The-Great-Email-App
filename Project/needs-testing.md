@@ -1,0 +1,34 @@
+# Needs James — tests and answers
+
+**Updated:** 2026-12-17
+
+The one list of finished work that only James can check or do, and questions only James can answer. Passing automated tests doesn't take an item off this list.
+
+**Rules for the AI**
+- **Add** a row in the same commit as anything that still needs James. Say what to do and what right looks like, in plain words.
+- **Remove** a row only when James says it's done or worked, and note the result and date in the roadmap. If it failed, add a fix-log entry and leave the row here with the FIX id.
+- Preflight reads this list; `/eod` updates it.
+
+> Started 2026-12-17 from session summary 2026-12-03 and the commits after it. James may have done some of these already; ask before treating a row as open work.
+
+---
+
+## To test or do, in this order
+
+| # | What | Do this | It's right if | Ref | Since |
+|---|------|---------|---------------|-----|-------|
+| 1 | Both PCs on v0.14.0 or later | Settings › About on each PC (v0.14.0 came out 2026-12-04) | Both show 0.14.0 or later. An older version drops the signature settings when it syncs | v0.14.0 | 2026-12-03 |
+| 2 | Signatures | Add one in Settings › Accounts, start a new email, then reply to one | It shows in the new email, and above the quoted text in the reply | v0.14.0 | 2026-12-03 |
+| 3 | Spam stats and Sent list | After a day of mail, open Settings › Spam stats, then the Sent folder | The numbers look reasonable, and Sent rows show "To:" and the recipient | v0.14.0 | 2026-12-03 |
+| 4 | Changes made after v0.14.0 | Needs the next release or a dev build. Try: a message with dark text in dark mode, dragging a message to a folder, Mark all as read, unread counts after rules move mail, and sending a message | Dark text is readable, the drag moves the message, the counts match, and sent mail lands in the same Sent folder Outlook uses | FIX-2026-12-04-001, -002; FIX-2026-12-17-001 | 2026-12-04 |
+| 5 | Sign in with Google for a mail account | Same build as above: Add Account › Sign in with Google | The account connects without an app password. The Microsoft button needs an Azure registration first | P3-4 | 2026-12-04 |
+
+---
+
+## Questions for James
+
+Each one has a recommendation; "go with your recommendations" settles them all.
+
+| # | Question | Recommendation | Since |
+|---|----------|----------------|-------|
+| 1 | Heartland Lenders ("LOC Status") and Delta Dental mail goes to spam. Is it real mail you want? | If you do business with them, press **Not spam** on one of each and the filter learns. Otherwise leave it | 2026-12-03 |
