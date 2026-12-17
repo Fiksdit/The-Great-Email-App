@@ -16,6 +16,7 @@ These apply on every PC. If Claude's memory on a PC says something different, th
 4. **Use what James already told you.** Don't add caveats that contradict it or ask for steps a code fix could have avoided.
 5. **"The screen" means the built-in Browser pane** in the Claude app, not a screenshot file. Look at what it shows now.
 6. **A screenshot James mentions** is in `C:\Users\jreed\OneDrive\Pictures\Screenshots`; read the newest few.
+7. **Never show the "How is Claude doing this session?" survey.** It's off in this repo's `.claude/settings.json`; on each PC, preflight Step 00 also turns it off in `~/.claude/settings.json`.
 
 Add a line when James states a new preference; change one only when James changes it.
 
@@ -53,3 +54,10 @@ Answering: sign every DLL in a release, and show a message when Windows blocks o
 > "did the functionality get built for checking hotmail and gmail accounts, as Pam is getting ready to test the app, and those are her main accounts she uses for personal mail." Then: "Yes, prep it" (setup steps for Microsoft and Google sign-in, and a release with it).
 
 - **Went to:** [mail-signin-setup.md](../docs/mail-signin-setup.md); roadmap P3-4; [needs-testing.md](needs-testing.md) rows 5, 8 and 9.
+
+### 2026-12-17 — No feedback survey, on every PC (from TAMISOFFICE)
+> "i thought you turned off the how is claude doing question, you are annoying my life fix it now i don't ever want to see it again"
+
+Then, asked whether to cover his other PCs too: "Yes, all PCs".
+
+- **Went to:** `~/.claude/settings.json` on `TAMISOFFICE`; new repo `.claude/settings.json` (`CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`, `feedbackSurveyRate: 0`); preflight Step 00 per-PC check; preference 7 above.

@@ -74,6 +74,8 @@ dotnet build   GreatEmailApp.sln -c Debug
 
 **Expected first build:** 0 errors, ~30 warnings (CA1822 / CA1861 / CA1001 / NU1902 MailKit advisory). Warnings are pre-existing — do not "fix" them as part of setup.
 
+**No "How is Claude doing this session?" survey, on any PC (James, 2026-12-17: "i don't ever want to see it again"):** the repo's `.claude/settings.json` turns it off for sessions in this project. For every other folder on the PC, make sure `~/.claude/settings.json` has `"feedbackSurveyRate": 0` and `"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1"` under `env`; add them if missing (merge, never replace the file). Sessions already open keep showing it until the Claude app is fully quit from the tray and reopened. Don't add `DISABLE_TELEMETRY` unless James asks: it also turns off usage data and can disable Remote Control.
+
 **Per-machine state that does NOT live in the repo:**
 - IMAP/SMTP passwords are stored in **Windows Credential Manager** (per rulebook auth pattern). Each new PC needs accounts re-added through the in-app Add Account dialog — credentials don't sync across machines.
 - `auth.dat` (DPAPI-encrypted Firebase refresh token) is keyed to the Windows user — it doesn't roam.
