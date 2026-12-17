@@ -12,7 +12,7 @@ These are one-time steps for James. Users like Pam never see them.
 | Provider | State on 2026-12-17 | What's left |
 |---|---|---|
 | Google (Gmail) | Uses the Google client the app already has for settings sync | Add each tester's Gmail address as a test user (Part B) |
-| Microsoft (Hotmail / Outlook.com) | Code is built; the app's Microsoft ID is empty, so the button says it isn't set up | Register the app in Azure and put the ID in `appsettings.json` (Part A) |
+| Microsoft (Hotmail / Outlook.com) | **DONE 2026-12-17** (Main PC session, James watching): registered in Azure as "The Great Email App" (directory `jreedfiksdit` / tenant `a907e5a2-…`), all Microsoft account types, redirect `http://localhost` (mobile & desktop), public client flows ON. Client ID `3a1ad304-a992-4df2-9258-f63b29ae8719` is in `appsettings.json`. Optional step 5 (API permissions) skipped; users consent at sign-in | Release v0.15.0 (Part C), then a real Hotmail sign-in test |
 
 ---
 
