@@ -41,6 +41,7 @@ Add a line when James states a new preference; change one only when James change
 Answering: sign every DLL in a release, and show a message when Windows blocks one. v0.14.0 closed silently on Tami's PC because Smart App Control blocked the unsigned `GreatEmailApp.Core.dll`.
 
 - **Went to:** `scripts/release.ps1`, `src/GreatEmailApp/App.xaml.cs`, `scripts/SIGNING.md`, preflight Step 00, fix log.
+- Follow-up: fix log ID is FIX-2026-12-17-002 (001 was already taken). Also `Project/release-process.md` (sign + re-zip step) and [needs-testing.md](needs-testing.md) row 7.
 
 ### 2026-12-17 — Update the repo from Tami's PC
 > "can you find this app in the github repository? you should have access, as it is not currently connected to the repository on this pc, if so you can update the app and notes there about this install"

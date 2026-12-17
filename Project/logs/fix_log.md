@@ -4,6 +4,45 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-17-002 — v0.14.0 closes silently on PCs with Smart App Control on (unsigned DLLs blocked)
+
+**Area:** `scripts/release.ps1` (release signing) · `App.xaml.cs` startup
+**Status:** ⚠️ Open — built and tested on `TAMISOFFICE` (0 errors, no new warnings, 134/134 tests pass) and pushed; not released yet. Closes when a release signed with the new `release.ps1` starts on a PC with Smart App Control on (needs-testing row 7).
+**Priority:** P1
+
+**Symptom:** On Tami's PC (`TAMISOFFICE`), double-clicking `GreatEmailApp.exe` from the unzipped v0.14.0 release did nothing at all, with or without Run as administrator. No window, no error.
+
+**Replicate:**
+1. Windows 11 with Smart App Control **On** (`(Get-MpComputerStatus).SmartAppControlState`).
+2. Unzip v0.14.0 and run `GreatEmailApp.exe`. The process exits within a second.
+3. Event Viewer → Application: `.NET Runtime` 1026 `FileLoadException ... GreatEmailApp.Core.dll. An Application Control policy has blocked this file. (0x800711C7)` at `App.OnStartup`; `Microsoft-Windows-CodeIntegrity/Operational` 3033/3077 name the same file.
+
+**Root cause:** `release.ps1` signed only `GreatEmailApp.exe`. 13 of the 24 `.exe`/`.dll` files in the v0.14.0 zip were unsigned (`GreatEmailApp.dll`, `GreatEmailApp.Core.dll`, MailKit, MimeKit, H.NotifyIcon ×3, Konscious ×2, SQLitePCLRaw ×3, `e_sqlite3.dll`). For a file its cloud service doesn't know, Smart App Control allows it only with a valid signature, so the signed exe started and the first unsigned DLL it loaded was blocked. The app's crash handlers only write `crash.log` (and are registered after the first Core call), so nothing reached the screen.
+
+**Tried:**
+- Tami: Run as administrator, no effect (Smart App Control is a code-integrity policy, not a permission check).
+- Nothing else — diagnosed on first look from the .NET Runtime and CodeIntegrity events plus `Get-AuthenticodeSignature` on every file.
+- Not done: signing on this PC. Trusted Signing needs the Azure sign-in on James's dev PC, so the real signing run is untested. `release.ps1 -DryRun` against the v0.14.0 folder picked exactly the 13 unsigned files.
+
+**Fix:**
+- `release.ps1`: signs every `.exe`/`.dll` in the publish dir whose signature isn't already Valid (Microsoft and other publisher-signed files left alone), 25 per `signtool sign` call, `signtool verify /pa` each batch, then re-reads every signature and fails if any file isn't Valid or a file it signed has no timestamp. New `-PublishDir` and `-DryRun`; `-ArtifactPath` still works (signs that exe's folder). Its "Next" text no longer says to re-run `publish.ps1` to re-zip (that rebuilds and throws the signatures away); it prints the `Compress-Archive` line instead.
+- `App.xaml.cs`: `OnStartup` body moved to `StartApp` (`NoInlining`) and wrapped in a catch for HRESULT `0x800711C7` anywhere in the exception chain. It shows "The Great Email App was blocked by Windows" with the blocked file's name and how to fix it, then rethrows so the process ends as before and the .NET Runtime event is still written. The Dispatcher/AppDomain unhandled handlers show the same notice (once) for later blocks such as MailKit on first IMAP use. None of this code touches `GreatEmailApp.Core`. It can't help if `GreatEmailApp.dll` itself is blocked.
+- Docs: `scripts/SIGNING.md` (every file signed, why, Smart App Control vs SmartScreen reputation, re-zip step, dry run); `Project/release-process.md` gains the sign + re-zip step and a checklist line. Preflight Step 00 "Known launch blocker" rewritten to match.
+
+**Files changed:**
+- `scripts/release.ps1` (Rev 2 → 3)
+- `src/GreatEmailApp/App.xaml.cs` (Rev 18 → 19)
+- `scripts/SIGNING.md` (Rev 4 → 5)
+- `Project/release-process.md` (Rev 1 → 2)
+- `.claude/commands/preflight.md` (Step 00 "Known launch blocker")
+
+**Rulebook:** None. Preflight Step 00 "Known launch blocker" covers it.
+
+**Session:** 2026-12-17
+**Commit:** the commit that adds this entry, `fix(release): sign every DLL ...`
+
+---
+
 ## FIX-2026-12-17-001 — Extra "Sent Messages" folder; TGEA's sent mail split from Outlook's (KI-3)
 
 **Area:** `Services/ImapService.cs` · `AppendToSentAsync`

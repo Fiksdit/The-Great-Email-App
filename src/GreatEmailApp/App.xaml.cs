@@ -1,8 +1,9 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 18
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 19
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using GreatEmailApp.Core.Auth;
 using GreatEmailApp.Core.Config;
@@ -58,6 +59,32 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // FIX-2026-12-17-002: when Windows (Smart App Control / App Control)
+        // refuses to load one of our files, the app used to die before any
+        // window appeared, so the user saw nothing at all. Startup lives in
+        // StartApp so that this method never references a GreatEmailApp.Core
+        // type itself: even if the JIT fails to compile StartApp because
+        // GreatEmailApp.Core.dll is blocked, the exception surfaces here.
+        try
+        {
+            StartApp(e);
+        }
+        catch (Exception ex) when (IsBlockedByAppControl(ex, out var blockedFile))
+        {
+            ShowBlockedFileNotice(blockedFile);
+            // Rethrow rather than Environment.Exit: the process still dies the
+            // way it did before (MainWindow is never built), and the .NET
+            // Runtime event in Event Viewer keeps the full details.
+            throw;
+        }
+    }
+
+    // NoInlining: if the JIT inlined this into OnStartup, a blocked
+    // GreatEmailApp.Core.dll could fail OnStartup's own compile, before its
+    // try/catch exists.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void StartApp(StartupEventArgs e)
+    {
         // Force software rendering. Hardware-accelerated WPF on certain GPU /
         // driver combinations renders pure-white windows even though the visual
         // tree, theme dictionaries, and DynamicResource lookups all succeed
@@ -103,13 +130,21 @@ public partial class App : Application
         // Permanent crash logger — writes any unhandled exception to
         // %LOCALAPPDATA%\GreatEmailApp\crash.log so post-mortem doesn't depend
         // on Windows Error Reporting bucket guessing. Cheap insurance.
+        // A blocked file can also surface later, e.g. MailKit.dll on the first
+        // IMAP call: tell the user why the app is closing (FIX-2026-12-17-002).
         DispatcherUnhandledException += (_, ex) =>
         {
+            if (IsBlockedByAppControl(ex.Exception, out var blockedFile))
+                ShowBlockedFileNotice(blockedFile);
             LogCrash("DispatcherUnhandled", ex.Exception);
             ex.Handled = false; // still let the process die — we want the WER too
         };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
+        {
+            if (IsBlockedByAppControl(ex.ExceptionObject as Exception, out var blockedFile))
+                ShowBlockedFileNotice(blockedFile);
             LogCrash("AppDomainUnhandled", ex.ExceptionObject as Exception);
+        };
         TaskScheduler.UnobservedTaskException += (_, ex) =>
         {
             LogCrash("UnobservedTask", ex.Exception);
@@ -262,6 +297,63 @@ public partial class App : Application
             File.AppendAllText(path, line);
         }
         catch { /* logging is best-effort */ }
+    }
+
+    // FIX-2026-12-17-002. HRESULT form of ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
+    // ("An Application Control policy has blocked this file"): what .NET reports
+    // when Smart App Control / App Control refuses to load a DLL.
+    private const int AppControlBlockedHResult = unchecked((int)0x800711C7);
+    private static int _blockedNoticeShown;
+
+    // Must not touch any GreatEmailApp.Core type: GreatEmailApp.Core.dll may be
+    // the very file Windows blocked. Walks the whole chain because the load can
+    // fail inside a type initializer, a reflection call or a Task.
+    private static bool IsBlockedByAppControl(Exception? ex, out string blockedFile)
+    {
+        blockedFile = "";
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is AggregateException agg)
+            {
+                foreach (var inner in agg.Flatten().InnerExceptions)
+                    if (IsBlockedByAppControl(inner, out blockedFile)) return true;
+                return false;
+            }
+            if (e.HResult == AppControlBlockedHResult)
+            {
+                blockedFile = (e as FileLoadException)?.FileName ?? "";
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Plain-language notice for the person at the PC. Shown once: the same
+    // exception can reach OnStartup's catch and both unhandled-exception handlers.
+    // Like IsBlockedByAppControl, it must not touch GreatEmailApp.Core.
+    private static void ShowBlockedFileNotice(string blockedFile)
+    {
+        if (System.Threading.Interlocked.Exchange(ref _blockedNoticeShown, 1) == 1) return;
+        try
+        {
+            // FileName is a full path for a blocked file next to the exe, or an
+            // assembly display name ("MailKit, Version=...") — keep the name only.
+            var name = Path.GetFileName(blockedFile);
+            var comma = name.IndexOf(',');
+            if (comma > 0) name = name[..comma];
+            var fileLine = name.Length > 0 ? $"\n\nBlocked file: {name}" : "";
+
+            MessageBox.Show(
+                "Windows blocked one of The Great Email App's files, so the app can't run and will close now." +
+                fileLine +
+                "\n\nThis happens when Windows Smart App Control is on and that file isn't digitally signed. " +
+                "Installing the newest version of The Great Email App usually fixes it. " +
+                "Smart App Control can also be turned off in Windows Security > App & browser control > " +
+                "Smart App Control settings.",
+                "The Great Email App was blocked by Windows",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch { /* the notice must never hide the original crash */ }
     }
 
     public static void PersistSettings()

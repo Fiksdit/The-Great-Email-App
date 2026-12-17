@@ -1,3 +1,7 @@
+<!-- FILE: Project/release-process.md
+     Created: 2026-04-30 | Revised: 2026-12-17 | Rev: 2
+     Changed by: Claude Opus 5.5 on behalf of James Reed -->
+
 # Release Process — The Great Email App
 
 How a new build gets from a commit on `main` to existing installs picking it up via the in-app updater. Read this before bumping the version.
@@ -12,6 +16,7 @@ How a new build gets from a commit on `main` to existing installs picking it up 
 
 ## Tools required on the dev box
 
+- **Signing tools** — Azure CLI, Windows SDK `signtool.exe` and the Trusted Signing role; see `scripts/SIGNING.md`.
 - **gh CLI** (`winget install GitHub.cli`) — used to create the release and upload the asset in one shot. Must be authenticated once: `gh auth login` → GitHub.com → HTTPS → web browser. Login persists across sessions.
 - .NET 8 SDK (already installed per preflight Step 00).
 - PowerShell 7+ (`pwsh`) — `publish.ps1` uses pwsh-only syntax in places.
@@ -22,18 +27,27 @@ For a routine bump (e.g. 0.4.1 → 0.4.2):
 
 ```powershell
 # 1. Bump csproj + build framework-dependent win-x64 → dist/GreatEmailApp-v0.4.2.zip
+#    (this zip is UNSIGNED — step 2 replaces it)
 pwsh scripts/publish.ps1 -Version 0.4.2
 
-# 2. Commit the version bump and push
+# 2. Sign every .exe/.dll in the publish dir, then zip the signed files.
+#    Never skip: on PCs with Smart App Control on, one unsigned DLL stops
+#    the app from starting (FIX-2026-12-17-002). Don't re-run publish.ps1
+#    to re-zip — it rebuilds and throws the signatures away.
+pwsh scripts/release.ps1
+Compress-Archive -Path 'src\GreatEmailApp\bin\Release\net8.0-windows\win-x64\publish\*' `
+  -DestinationPath 'dist\GreatEmailApp-v0.4.2.zip' -Force
+
+# 3. Commit the version bump and push
 git add -A
 git commit -m "Bump to 0.4.2"
 git push origin main
 
-# 3. Tag and push the tag
+# 4. Tag and push the tag
 git tag v0.4.2
 git push origin v0.4.2
 
-# 4. Create the GitHub release with the zip attached
+# 5. Create the GitHub release with the zip attached
 gh release create v0.4.2 dist/GreatEmailApp-v0.4.2.zip `
   --title "v0.4.2 — <one-line summary>" `
   --notes "<markdown release notes>"
@@ -65,6 +79,7 @@ Settings → About → **Check for updates** → **Download & install**.
 
 - [ ] csproj `<Version>` matches the tag.
 - [ ] `dotnet build -c Release` is clean (publish.ps1 already does this; abort the release if it errors).
+- [ ] `release.ps1` ended with "every .exe / .dll is validly signed", and the zip was made after that (not by re-running `publish.ps1`).
 - [ ] Smoke-launched the resulting exe out of `bin/Release/net8.0-windows/win-x64/publish/` to confirm it doesn't immediately crash.
 - [ ] Release notes mention any change to: AppSettings shape, sync schema, OAuth client config, supported .NET runtime — anything that affects users mid-upgrade.
 - [ ] If you changed sync behavior, re-read `Project/logs/fix_log.md` FIX-2026-04-30-002 first. Do not regress it.

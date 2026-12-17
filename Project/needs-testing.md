@@ -23,6 +23,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 4 | Changes made after v0.14.0 | Needs the next release or a dev build. Try: a message with dark text in dark mode, dragging a message to a folder, Mark all as read, unread counts after rules move mail, and sending a message | Dark text is readable, the drag moves the message, the counts match, and sent mail lands in the same Sent folder Outlook uses | FIX-2026-12-04-001, -002; FIX-2026-12-17-001 | 2026-12-04 |
 | 5 | Sign in with Google for a mail account | Same build as above: Add Account › Sign in with Google | The account connects without an app password. The Microsoft button needs an Azure registration first | P3-4 | 2026-12-04 |
 | 6 | Tami trying the app on her PC (`TAMISOFFICE`) | Tami runs v0.14.0 from the release zip on her Desktop with her fiksdit.com account. Ask her how it went after a few days. Smart App Control was turned off on that PC 2026-12-17 so the app could start | Her mail loads, she can send and reply, and it hasn't crashed | preflight Step 00 | 2026-12-17 |
+| 7 | Next release signs every file | On your dev PC, cut the next release with the new `scripts/release.ps1` (steps in `Project/release-process.md`), then run it on a PC with Smart App Control on | `release.ps1` ends with "every .exe / .dll is validly signed", and the app starts with Smart App Control on | FIX-2026-12-17-002 | 2026-12-17 |
 
 ---
 

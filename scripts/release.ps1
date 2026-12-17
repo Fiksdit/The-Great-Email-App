@@ -1,20 +1,45 @@
+# FILE: scripts/release.ps1
+# Created: 2026-05-28 | Revised: 2026-12-17 | Rev: 3
+# Changed by: Claude Opus 5.5 on behalf of James Reed
+
 <#
 .SYNOPSIS
-  Sign + verify GreatEmailApp.exe via Microsoft Trusted Signing.
+  Sign + verify every .exe and .dll in the GreatEmailApp publish dir via
+  Microsoft Trusted Signing.
 
 .DESCRIPTION
-  Bolts onto publish.ps1's output. Takes the published
-  `GreatEmailApp.exe` (the main exe inside the publish dir, NOT the
-  zip) and:
+  Bolts onto publish.ps1's output. Takes the publish dir (NOT the zip)
+  and:
 
-    1. Ensures the Trusted Signing CSP/dlib (`Azure.CodeSigning.Dlib`)
+    1. Finds every .exe and .dll in it (runtimes\ included) whose
+       Authenticode signature is not already Valid. Files that already
+       carry a valid signature (Microsoft's WebView2 / Sqlite /
+       System.* DLLs, BouncyCastle, ...) are left alone.
+    2. Ensures the Trusted Signing CSP/dlib (`Azure.CodeSigning.Dlib`)
        is installed locally
-    2. Authenticates with Azure (`az login` interactive by default;
+    3. Authenticates with Azure (`az login` interactive by default;
        service-principal env vars also supported for CI)
-    3. Calls `signtool sign` against the exe using the Trusted Signing
-       dlib
-    4. Verifies the resulting signature is valid + timestamped
-    5. Prints SHA-256 of the signed artifact for release notes
+    4. Calls `signtool sign` on those files (in batches) using the
+       Trusted Signing dlib, then `signtool verify /pa` on them
+    5. Re-checks EVERY .exe/.dll in the dir and fails if any is still
+       not validly signed, or if a file it signed has no timestamp
+    6. Prints SHA-256 of GreatEmailApp.exe for release notes
+
+  Why every DLL and not just the exe (FIX-2026-12-17-002): Windows 11
+  Smart App Control checks each file a process loads. A file that
+  Microsoft's cloud service doesn't know yet (every new build) is
+  allowed only if it has a valid signature, and there is no "run
+  anyway" button. v0.14.0 signed only GreatEmailApp.exe, so on PCs with
+  Smart App Control on, the exe started, GreatEmailApp.Core.dll was
+  blocked (0x800711C7), and the app closed without showing a window.
+  Third-party DLLs that ship unsigned (MailKit, MimeKit, H.NotifyIcon,
+  SQLitePCLRaw, e_sqlite3, Konscious) get our signature too. That is
+  the usual fix, and an Authenticode signature doesn't touch a .NET
+  strong-name signature.
+
+  SmartScreen's "Windows protected your PC" warning on downloaded
+  files is a separate, reputation-based check. Signing doesn't remove
+  it right away; it fades as the release gets downloads.
 
   Closes P2-TD-7 "Code signing for the installer" from the roadmap.
   Ported from TGFF's release.ps1 (2026-05-21) because the same Trusted
@@ -23,17 +48,27 @@
 
   Recommended flow:
     1. Run publish.ps1 to produce the publish dir
-    2. Run THIS script to sign GreatEmailApp.exe in place
-    3. Then have publish.ps1 (or you, manually) zip the now-signed
-       publish dir into dist/GreatEmailApp-v<ver>.zip
+    2. Run THIS script to sign the publish dir in place
+    3. Zip the signed publish dir with the Compress-Archive line this
+       script prints. Do NOT re-run publish.ps1 for that: it deletes the
+       publish dir and rebuilds it, which throws the signatures away.
 
   Zips themselves can't be signed in any meaningful way -- the signed
-  artifact is the exe inside.
+  artifacts are the files inside.
+
+.PARAMETER PublishDir
+  Folder to sign. Default:
+    ..\src\GreatEmailApp\bin\Release\net8.0-windows\win-x64\publish
 
 .PARAMETER ArtifactPath
-  Path to GreatEmailApp.exe to sign. Default:
-    ..\src\GreatEmailApp\bin\Release\net8.0-windows\win-x64\publish\GreatEmailApp.exe
-  Override when signing a Debug build or non-default publish dir.
+  Older way to point at the publish dir: the path of GreatEmailApp.exe
+  inside it. Its folder is used as -PublishDir, so command lines from
+  before 2026-12-17 still work (and now sign the whole folder).
+
+.PARAMETER DryRun
+  List which files would be signed and stop. Needs no Azure sign-in and
+  no signtool, so it is safe on any PC -- e.g. against an unzipped
+  release to see what it shipped unsigned.
 
 .PARAMETER EndpointSlug
   Trusted Signing account "endpoint". Resolution order:
@@ -72,15 +107,16 @@
   # Sign after publish.ps1 has produced the publish dir.
   PS> .\scripts\publish.ps1
   PS> .\scripts\release.ps1
-  PS> # Then re-run publish.ps1 to re-zip the now-signed exe.
+  PS> # Then run the Compress-Archive line it prints.
 
 .EXAMPLE
-  # Sign an arbitrary build.
-  PS> .\scripts\release.ps1 -ArtifactPath C:\some\other\publish\GreatEmailApp.exe
+  # See what an unzipped release shipped unsigned (no Azure, no signtool).
+  PS> .\scripts\release.ps1 -PublishDir C:\Users\me\Desktop\GreatEmailApp-v0.14.0 -DryRun
 #>
 
 [CmdletBinding()]
 param(
+  [string]$PublishDir,
   [string]$ArtifactPath,
   [string]$EndpointSlug    = $env:GREATEMAIL_TS_ENDPOINT,
   [string]$AccountName     = $env:GREATEMAIL_TS_ACCOUNT,
@@ -88,19 +124,14 @@ param(
   [string]$Tenant          = $env:GREATEMAIL_TS_TENANT,
   [string]$SubscriptionId  = $env:GREATEMAIL_TS_SUBSCRIPTION,
   [string]$SignToolPath,
-  [switch]$SkipAzLogin
+  [switch]$SkipAzLogin,
+  [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# Default artifact = the published exe in src\GreatEmailApp\bin\Release\.
-# publish.ps1 puts it there with the same path shape; we just resolve
-# relative to the repo root.
-if (-not $ArtifactPath) {
-  $repoRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
-  $ArtifactPath = Join-Path $repoRoot 'src\GreatEmailApp\bin\Release\net8.0-windows\win-x64\publish\GreatEmailApp.exe'
-}
+$RepoRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
 
 # Trusted Signing project defaults: discovered from the Fiksdit-Signing
 # account (Central US, Basic tier). See scripts/SIGNING.md for the
@@ -175,22 +206,48 @@ function Ensure-TrustedSigningDlib {
   return $dll
 }
 
+# Every file Windows treats as code when the app loads it. Only .exe and
+# .dll ship in the publish dir; .json / .pdb / .xml aren't code and
+# signtool can't sign them. Recursive because of runtimes\win-x64\native\.
+function Get-PeFiles {
+  param([string]$Dir)
+  @(Get-ChildItem -LiteralPath $Dir -Recurse -File |
+    Where-Object { $_.Extension -in @('.exe', '.dll') } |
+    Sort-Object FullName)
+}
+
+function Get-RelPath {
+  param([string]$Full)
+  $Full.Substring($PublishDir.Length).TrimStart('\')
+}
+
 # --- preflight -------------------------------------------------------------
+
+# -PublishDir wins; else the folder of -ArtifactPath (older command
+# lines pointed at the exe); else the default publish dir.
+if (-not $PublishDir) {
+  if ($ArtifactPath) {
+    if (-not (Test-Path -LiteralPath $ArtifactPath -PathType Leaf)) {
+      Write-Fail "ArtifactPath not found: $ArtifactPath"
+      Write-Note 'Run scripts\publish.ps1 first to produce the publish dir.'
+      exit 1
+    }
+    $PublishDir = Split-Path -Parent (Resolve-Path -LiteralPath $ArtifactPath).ProviderPath
+  } else {
+    $PublishDir = Join-Path $RepoRoot 'src\GreatEmailApp\bin\Release\net8.0-windows\win-x64\publish'
+  }
+}
 
 Write-Host ''
 Write-Host 'GreatEmailApp release signer (Trusted Signing)' -ForegroundColor White
-Write-Host "Artifact: $ArtifactPath" -ForegroundColor DarkGray
+Write-Host "Publish dir: $PublishDir" -ForegroundColor DarkGray
 
-if (-not (Test-Path $ArtifactPath)) {
-  Write-Fail "ArtifactPath not found: $ArtifactPath"
+if (-not (Test-Path -LiteralPath $PublishDir -PathType Container)) {
+  Write-Fail "Publish dir not found: $PublishDir"
   Write-Note 'Run scripts\publish.ps1 first to produce the publish dir.'
   exit 1
 }
-$ext = [System.IO.Path]::GetExtension($ArtifactPath).ToLowerInvariant()
-if ($ext -notin @('.exe', '.dll', '.ps1', '.msi', '.cab')) {
-  Write-Fail "signtool refuses to sign $ext files"
-  exit 1
-}
+$PublishDir = (Resolve-Path -LiteralPath $PublishDir).ProviderPath.TrimEnd('\')
 
 foreach ($pair in @(
   @{name='EndpointSlug';value=$EndpointSlug;env='GREATEMAIL_TS_ENDPOINT'},
@@ -203,96 +260,183 @@ foreach ($pair in @(
   }
 }
 
-# --- 1. signtool -----------------------------------------------------------
+# --- pick the files to sign --------------------------------------------------
 
-Write-Step 'Step 1/4: locate signtool.exe'
-$Signtool = Resolve-Signtool
-if (-not $Signtool) {
-  Write-Fail 'signtool.exe not found. Install the Windows SDK (winget Microsoft.WindowsSDK.10.0.22621).'
+Write-Step 'Find .exe / .dll files without a valid signature'
+$peFiles = @(Get-PeFiles $PublishDir)
+if ($peFiles.Count -eq 0) {
+  Write-Fail "No .exe or .dll files in $PublishDir"
   exit 1
 }
-Write-Ok "signtool: $Signtool"
-
-# --- 2. Azure auth --------------------------------------------------------
-
-Write-Step 'Step 2/4: Azure authentication'
-$Az = Resolve-Az
-if (-not $Az) {
-  Write-Fail 'az.exe not found. Install the Azure CLI (winget Microsoft.AzureCLI).'
+if (-not ($peFiles | Where-Object { $_.Name -eq 'GreatEmailApp.exe' })) {
+  Write-Fail "GreatEmailApp.exe is not in $PublishDir -- is this the publish dir?"
   exit 1
 }
-Write-Note "az: $Az"
 
-if ($SkipAzLogin) {
-  Write-Note 'SkipAzLogin set; assuming current session is authenticated.'
-} else {
-  $whoami = & $Az account show --only-show-errors 2>$null
-  if ($LASTEXITCODE -eq 0) {
-    Write-Note 'az session already authenticated.'
+$toSign = @()
+foreach ($f in $peFiles) {
+  $sig = Get-AuthenticodeSignature -LiteralPath $f.FullName
+  $rel = Get-RelPath $f.FullName
+  if ($sig.Status -eq 'Valid') {
+    # Already signed by its publisher (Microsoft, etc.) -- re-signing
+    # would replace their signature with ours for no benefit.
+    $signer = ($sig.SignerCertificate.Subject -split ',')[0]
+    Write-Note ("keep   {0}  ({1})" -f $rel, $signer)
   } else {
-    Write-Note "az login --tenant $Tenant (browser will open)..."
-    & $Az login --tenant $Tenant --only-show-errors | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'az login failed' }
+    $toSign += $f
+    Write-Host ("    sign   {0}  ({1})" -f $rel, $sig.Status) -ForegroundColor Yellow
   }
-  & $Az account set --subscription $SubscriptionId --only-show-errors 2>$null
 }
-Write-Ok 'authenticated'
+Write-Ok ("{0} .exe/.dll files: {1} to sign, {2} already validly signed" -f $peFiles.Count, $toSign.Count, ($peFiles.Count - $toSign.Count))
 
-# --- 3. Trusted Signing dlib ----------------------------------------------
-
-Write-Step 'Step 3/4: ensure Trusted Signing dlib is present'
-$Dlib = Ensure-TrustedSigningDlib
-Write-Ok "dlib: $Dlib"
-
-$metadata = @{
-  Endpoint = "https://$EndpointSlug"
-  CodeSigningAccountName = $AccountName
-  CertificateProfileName = $CertificateProfile
-  CorrelationId = [Guid]::NewGuid().ToString()
-} | ConvertTo-Json -Depth 3
-$metadataPath = Join-Path $env:TEMP "greatemail-ts-metadata-$([Guid]::NewGuid()).json"
-# Write UTF-8 WITHOUT a BOM. PowerShell 5.1's `Set-Content -Encoding UTF8`
-# emits a BOM (`EF BB BF`) which the Trusted Signing dlib's
-# System.Text.Json parser rejects.
-[System.IO.File]::WriteAllText($metadataPath, $metadata, [System.Text.UTF8Encoding]::new($false))
-
-# --- 4. sign + verify ------------------------------------------------------
-
-try {
-  Write-Step 'Step 4/4: sign + verify'
-  Write-Note "signing $ArtifactPath"
-  & $Signtool sign `
-    /v `
-    /debug `
-    /fd SHA256 `
-    /td SHA256 `
-    /tr 'http://timestamp.acs.microsoft.com' `
-    /dlib $Dlib `
-    /dmdf $metadataPath `
-    $ArtifactPath
-  if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE)" }
-  Write-Ok 'signed'
-
-  Write-Note 'verifying signature + timestamp'
-  & $Signtool verify /v /pa $ArtifactPath
-  if ($LASTEXITCODE -ne 0) { throw "signtool verify failed (exit $LASTEXITCODE)" }
-  Write-Ok 'verified'
-
-  $signedSize = (Get-Item $ArtifactPath).Length
-  $signedHash = (Get-FileHash -Algorithm SHA256 $ArtifactPath).Hash
-
+if ($DryRun) {
   Write-Host ''
-  Write-Host 'Release artifact ready.' -ForegroundColor Green
-  Write-Host "  File:    $ArtifactPath"
-  Write-Host ("  Size:    {0:N0} bytes ({1:N1} MiB)" -f $signedSize, ($signedSize/1MB))
-  Write-Host "  SHA-256: $signedHash"
-  Write-Host ''
-  Write-Host 'Next: re-run scripts\publish.ps1 (without -Version) to re-zip'
-  Write-Host '      the now-signed publish dir into dist\GreatEmailApp-v<ver>.zip.'
-  Write-Host ''
-  Write-Host 'Heads up: SmartScreen reputation is build-up, not EV-instant.'
-  Write-Host 'First few hundred downloads of any new artifact still show'
-  Write-Host '"Windows protected your PC" until enough installs accrue.'
-} finally {
-  Remove-Item $metadataPath -ErrorAction SilentlyContinue
+  Write-Host 'DryRun: stopping before Azure sign-in and signtool. Nothing was changed.' -ForegroundColor Yellow
+  exit 0
 }
+
+$signedPaths = @($toSign | ForEach-Object { $_.FullName })
+
+if ($toSign.Count -eq 0) {
+  Write-Note 'Nothing to sign -- skipping signtool and Azure sign-in.'
+} else {
+
+  # --- 1. signtool ---------------------------------------------------------
+
+  Write-Step 'Step 1/4: locate signtool.exe'
+  $Signtool = Resolve-Signtool
+  if (-not $Signtool) {
+    Write-Fail 'signtool.exe not found. Install the Windows SDK (winget Microsoft.WindowsSDK.10.0.22621).'
+    exit 1
+  }
+  Write-Ok "signtool: $Signtool"
+
+  # --- 2. Azure auth -------------------------------------------------------
+
+  Write-Step 'Step 2/4: Azure authentication'
+  $Az = Resolve-Az
+  if (-not $Az) {
+    Write-Fail 'az.exe not found. Install the Azure CLI (winget Microsoft.AzureCLI).'
+    exit 1
+  }
+  Write-Note "az: $Az"
+
+  if ($SkipAzLogin) {
+    Write-Note 'SkipAzLogin set; assuming current session is authenticated.'
+  } else {
+    $whoami = & $Az account show --only-show-errors 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      Write-Note 'az session already authenticated.'
+    } else {
+      Write-Note "az login --tenant $Tenant (browser will open)..."
+      & $Az login --tenant $Tenant --only-show-errors | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw 'az login failed' }
+    }
+    & $Az account set --subscription $SubscriptionId --only-show-errors 2>$null
+  }
+  Write-Ok 'authenticated'
+
+  # --- 3. Trusted Signing dlib ---------------------------------------------
+
+  Write-Step 'Step 3/4: ensure Trusted Signing dlib is present'
+  $Dlib = Ensure-TrustedSigningDlib
+  Write-Ok "dlib: $Dlib"
+
+  $metadata = @{
+    Endpoint = "https://$EndpointSlug"
+    CodeSigningAccountName = $AccountName
+    CertificateProfileName = $CertificateProfile
+    CorrelationId = [Guid]::NewGuid().ToString()
+  } | ConvertTo-Json -Depth 3
+  $metadataPath = Join-Path $env:TEMP "greatemail-ts-metadata-$([Guid]::NewGuid()).json"
+  # Write UTF-8 WITHOUT a BOM. PowerShell 5.1's `Set-Content -Encoding UTF8`
+  # emits a BOM (`EF BB BF`) which the Trusted Signing dlib's
+  # System.Text.Json parser rejects.
+  [System.IO.File]::WriteAllText($metadataPath, $metadata, [System.Text.UTF8Encoding]::new($false))
+
+  # --- 4. sign + verify ----------------------------------------------------
+
+  try {
+    Write-Step "Step 4/4: sign + verify $($toSign.Count) files"
+    # signtool takes many files per call, so sign in batches: one
+    # signtool run per batch instead of one per file. 25 paths keeps the
+    # command line far below Windows' 32K-character limit.
+    $batchSize = 25
+    for ($i = 0; $i -lt $signedPaths.Count; $i += $batchSize) {
+      $last  = [Math]::Min($i + $batchSize, $signedPaths.Count) - 1
+      $batch = @($signedPaths[$i..$last])
+      Write-Note ("signing files {0}-{1} of {2}" -f ($i + 1), ($last + 1), $signedPaths.Count)
+      & $Signtool sign `
+        /v `
+        /debug `
+        /fd SHA256 `
+        /td SHA256 `
+        /tr 'http://timestamp.acs.microsoft.com' `
+        /dlib $Dlib `
+        /dmdf $metadataPath `
+        $batch
+      if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE)" }
+
+      & $Signtool verify /pa $batch
+      if ($LASTEXITCODE -ne 0) { throw "signtool verify failed (exit $LASTEXITCODE)" }
+    }
+    Write-Ok 'signed + verified'
+  } finally {
+    Remove-Item $metadataPath -ErrorAction SilentlyContinue
+  }
+}
+
+# --- final check: nothing unsigned may ship ---------------------------------
+
+# Smart App Control blocks ANY unsigned file the app loads, so one miss
+# is enough to stop the app on those PCs. Re-read every signature rather
+# than trusting signtool's exit codes. A file we signed must also carry
+# a timestamp: Trusted Signing certs live ~3 days, and without the
+# timestamp the signature goes invalid when the cert expires.
+Write-Step 'Final check: every .exe / .dll in the publish dir'
+$problems = @()
+foreach ($f in Get-PeFiles $PublishDir) {
+  $sig = Get-AuthenticodeSignature -LiteralPath $f.FullName
+  $rel = Get-RelPath $f.FullName
+  if ($sig.Status -ne 'Valid') {
+    $problems += "$rel  ($($sig.Status))"
+  } elseif (($signedPaths -contains $f.FullName) -and -not $sig.TimeStamperCertificate) {
+    $problems += "$rel  (signed but not timestamped)"
+  }
+}
+if ($problems.Count -gt 0) {
+  Write-Fail 'These files would ship without a usable signature:'
+  $problems | ForEach-Object { Write-Host "           $_" -ForegroundColor Red }
+  exit 1
+}
+Write-Ok 'every .exe / .dll is validly signed'
+
+$exePath    = Join-Path $PublishDir 'GreatEmailApp.exe'
+$signedSize = (Get-Item -LiteralPath $exePath).Length
+$signedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exePath).Hash
+
+# Zip name follows publish.ps1: dist\GreatEmailApp-v<csproj Version>.zip
+$csproj  = Join-Path $RepoRoot 'src\GreatEmailApp\GreatEmailApp.csproj'
+$version = '<version>'
+if (Test-Path -LiteralPath $csproj) {
+  $pg = ([xml](Get-Content -LiteralPath $csproj)).Project.PropertyGroup |
+    Where-Object { $_.Version } | Select-Object -First 1
+  if ($pg -and $pg.Version) { $version = $pg.Version }
+}
+$zipPath = Join-Path $RepoRoot "dist\GreatEmailApp-v$version.zip"
+
+Write-Host ''
+Write-Host 'Release files ready.' -ForegroundColor Green
+Write-Host "  Signed:  $($toSign.Count) files"
+Write-Host "  File:    $exePath"
+Write-Host ("  Size:    {0:N0} bytes ({1:N1} MiB)" -f $signedSize, ($signedSize/1MB))
+Write-Host "  SHA-256: $signedHash"
+Write-Host ''
+Write-Host 'Next: zip the signed publish dir (replaces the unsigned zip publish.ps1 made):' -ForegroundColor Yellow
+Write-Host "  Compress-Archive -Path '$PublishDir\*' -DestinationPath '$zipPath' -Force" -ForegroundColor Gray
+Write-Host 'Do NOT re-run publish.ps1 to re-zip: it deletes the publish dir and'
+Write-Host 'rebuilds it, which throws every signature away.'
+Write-Host ''
+Write-Host 'Heads up: SmartScreen reputation is build-up, not EV-instant.'
+Write-Host 'First few hundred downloads of any new artifact still show'
+Write-Host '"Windows protected your PC" until enough installs accrue.'

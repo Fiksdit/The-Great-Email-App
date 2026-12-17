@@ -1,7 +1,24 @@
+<!-- FILE: scripts/SIGNING.md
+     Created: 2026-05-28 | Revised: 2026-12-17 | Rev: 5
+     Changed by: Claude Opus 5.5 on behalf of James Reed -->
+
 # GreatEmailApp release signing
 
-Code-signing pipeline for `GreatEmailApp.exe` produced by `publish.ps1`.
-Closes the **P2-TD-7 "Code signing for the installer"** roadmap item.
+Code-signing pipeline for **every `.exe` and `.dll`** in the publish dir
+produced by `publish.ps1`. Closes the **P2-TD-7 "Code signing for the
+installer"** roadmap item.
+
+> **Every file, not just the exe (FIX-2026-12-17-002).** Until v0.14.0
+> only `GreatEmailApp.exe` was signed. Windows 11 **Smart App Control**
+> checks every file a process loads; for a file Microsoft's cloud
+> service doesn't know yet (every new build), it allows it only if it
+> has a valid signature, with no "run anyway" button. On Tami's PC
+> (2026-12-17) the signed exe started, the unsigned
+> `GreatEmailApp.Core.dll` was blocked (`0x800711C7`), and the app
+> closed without a window. `release.ps1` now signs every `.exe`/`.dll`
+> that isn't already validly signed (third-party ones such as MailKit
+> included; an Authenticode signature doesn't touch a .NET strong
+> name) and fails if anything in the folder is left unsigned.
 
 The setup is identical to TGFF/TGFR/TGFO by design — the same Azure
 Trusted Signing account, certificate profile, and CN are reused
@@ -86,31 +103,53 @@ The recommended flow:
 #    no zip yet if you stop before the Compress-Archive step).
 pwsh scripts/publish.ps1
 
-# 2. Sign GreatEmailApp.exe in place inside the publish dir.
+# 2. Sign every unsigned .exe/.dll in place inside the publish dir.
 pwsh scripts/release.ps1
 
-# 3. Re-run publish.ps1 to zip the now-signed publish dir.
-#    (publish.ps1 cleans the publish dir on each run, so you need
-#     to sign BEFORE the zip step. Today publish.ps1 doesn't have a
-#     "-SkipBuild" switch — pending a small refactor that splits
-#     build / zip into separate cmdlets so this can be one command.)
+# 3. Zip the signed publish dir with the Compress-Archive line that
+#    release.ps1 prints, e.g.
+Compress-Archive -Path 'src\GreatEmailApp\bin\Release\net8.0-windows\win-x64\publish\*' `
+  -DestinationPath 'dist\GreatEmailApp-v<version>.zip' -Force
 ```
 
-Zips can't be signed in any meaningful way — the signed artifact is
-the `.exe` inside the zip. Windows / SmartScreen care about the
-`.exe`, not the wrapper.
+**Don't re-run `publish.ps1` to re-zip.** It deletes the publish dir
+and rebuilds it, which throws every signature away, and the zip it
+makes is unsigned again.
+
+To see what an unzipped release shipped unsigned, on any PC (no Azure,
+no signtool):
+
+```powershell
+pwsh scripts/release.ps1 -PublishDir <unzipped folder> -DryRun
+```
+
+Zips can't be signed in any meaningful way — the signed artifacts are
+the files inside the zip. SmartScreen checks the `.exe` you open; Smart
+App Control checks every `.exe` and `.dll` the app loads.
 
 ## What the script does
 
-1. Locates `signtool.exe` under the Windows SDK.
-2. Opens a browser for `az login` (one-time per shell session).
-3. Downloads `Microsoft.Trusted.Signing.Client` from NuGet into
+1. Lists every `.exe`/`.dll` in the publish dir (`runtimes\` included)
+   and picks the ones whose signature isn't already Valid. Files
+   already signed by their publisher (Microsoft's WebView2 / Sqlite /
+   `System.*`, BouncyCastle, ...) are left alone. `-DryRun` stops here.
+2. Locates `signtool.exe` under the Windows SDK.
+3. Opens a browser for `az login` (one-time per shell session).
+4. Downloads `Microsoft.Trusted.Signing.Client` from NuGet into
    `scripts/trusted-signing-dlib/` (cached after first run; about
    10 MB, gitignored).
-4. Calls `signtool sign /dlib ... /dmdf <metadata>.json GreatEmailApp.exe`
-   against the Trusted Signing endpoint.
-5. Calls `signtool verify /v /pa GreatEmailApp.exe` to confirm.
-6. Prints the final SHA-256 for release notes.
+5. Calls `signtool sign /dlib ... /dmdf <metadata>.json <files>`
+   against the Trusted Signing endpoint, 25 files per call, then
+   `signtool verify /pa` on them.
+6. Re-reads every `.exe`/`.dll` signature in the folder and fails if
+   any isn't Valid, or if a file it signed has no timestamp (Trusted
+   Signing certs last ~3 days; without the timestamp the signature
+   dies with the cert).
+7. Prints the SHA-256 of `GreatEmailApp.exe` for release notes, and the
+   Compress-Archive line for the zip.
+
+`-ArtifactPath <publish dir>\GreatEmailApp.exe` (the pre-2026-12-17
+way to call it) still works and now signs that exe's whole folder.
 
 ## Trusted Signing account values
 
@@ -167,3 +206,10 @@ valid signature. The warning goes away as the artifact's reputation
 builds (Microsoft's opaque metric, typically days-to-weeks of normal
 download volume). EV-tier certs skip the warning instantly but cost
 significantly more and aren't planned for the MVP.
+
+That reputation is a **SmartScreen** thing only: a warning on
+downloaded files that the user can click past (More info → Run
+anyway). **Smart App Control** is separate: for files it doesn't know,
+a valid signature is enough, whatever the download count, and an
+unsigned file is blocked with no way past. That's why every file must
+be signed (see the note at the top).
