@@ -67,3 +67,10 @@ Then, asked whether to cover his other PCs too: "Yes, all PCs".
 > "yes, publishing it is still the easier alternative and it is all in testing phase, that is why it is on pams and tami's pc's, for them to test, so it only makes sense to make these changes to them easy to get and install, if not they won't update the app at all and or give me their feed back without me forcing them to."
 
 - **Went to:** preference 7 above; v0.15.0 published on GitHub Releases.
+
+### 2026-12-17 — Tami's first suggestions (tester, TAMISOFFICE)
+> Tami: "Slow to load when you open an email, poor refresh rate, needs a delete all button, that's all for now, more later. One more, ability to shift to select all"
+>
+> James: "im guessing the last one is the ability to hold ctrl and shift to select multiple items like other things in windows do, the slow loading is when the email is clicked on and loading in the preview window, so maybe more caching of new items that have arrived, or items listed in the window, so that if they are clicked on they load quicker. i am sure you have ideas"
+
+- **Went to:** roadmap P1-17 (fast preview), P1-7 (refresh / IDLE), P1-18 (Delete all), P1-12 (multi-select).

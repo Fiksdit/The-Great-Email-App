@@ -72,7 +72,7 @@ Core email workflow that makes the app actually usable.
 | P1-5d | Junk/marketing demotion in default search scope | 📋 PLANNED | Search excludes Junk + folders the user never opens (read-frequency learning, P1-5e) by default. Toggle "Include all" reveals them. Cuts the "8 million false positives" problem at the source. |
 | P1-5e | **Read-frequency learning** | 📋 PLANNED | Per-folder, per-sender open/read counters update on every Open and OnReadStateChanged. The signal feeds: (a) search-scope demotion (P1-5d), (b) notification prioritization (P1-7b), (c) a future "Important" view. Stored locally in SQLite — never synced (per-PC behavior). |
 | P1-6 | Auto sync interval (configurable polling per account) | 📋 PLANNED | |
-| P1-7 | IMAP IDLE for real-time push where supported | 📋 PLANNED | |
+| P1-7 | IMAP IDLE for real-time push where supported | 📋 PLANNED | **Tester ask (Tami, 2026-12-17):** "poor refresh rate". New mail is found by NewMailPoller every SyncIntervalMinutes (default 5). IDLE on the Inbox would show new mail within seconds |
 | P1-7b | **Smart notification prioritization** | 📋 PLANNED | Notifications fire instantly for senders/threads with a positive read-frequency signal (P1-5e). Ads/marketing/auto-replies are silently delivered without a balloon. User-tunable "always notify" + "never notify" lists in Settings → Notifications. |
 | P1-6 | Auto sync interval (configurable polling per account) | 📋 PLANNED | |
 | P1-7 | IMAP IDLE for real-time push where supported | 📋 PLANNED | |
@@ -80,11 +80,13 @@ Core email workflow that makes the app actually usable.
 | P1-9 | HTML email rendering with remote-image gating | 📋 PLANNED | WebView2 surface; off when Settings.ShowHtml=false |
 | P1-10 | Backstage view (File tab) | 📋 PLANNED | |
 | P1-11 | Keyboard shortcuts (Ctrl+R reply, Ctrl+Enter send, Del delete, F5 send/receive, Ctrl+Shift+M new) | ⚠️ PARTIAL | All five wired 2026-06-12 (T7–T9): MainWindow.KeyDown for Del (focus-guarded) / F5 / Ctrl+R / Ctrl+Shift+M; ComposeWindow Ctrl+Enter. **Code-complete, not yet runtime-tested** — needs the T12 smoke pass. |
-| P1-12 | Multi-select in mail list (Ctrl+click, Shift+click) + batch archive/delete/move | 📋 PLANNED | |
+| P1-12 | Multi-select in mail list (Ctrl+click, Shift+click) + batch archive/delete/move | 📋 PLANNED | **Tester ask (Tami, 2026-12-17):** "ability to shift to select all". Today the list is an ItemsControl with one SelectedMessage; needs a selection set, Ctrl/Shift/Ctrl+A, then Delete/Move/Mark read on the set |
 | P1-13 | First-run onboarding when launched with zero accounts | 📋 PLANNED | Replaces sample data with a guided Add Account flow |
 | P1-14 | App icon + branded taskbar/installer presence | 📋 PLANNED | .ico + AppxManifest fields |
 | P1-15 | Brand the Google OAuth consent screen | 📋 PLANNED | Currently shows the GCP project ID (`project-6464…`) during sign-in. Set **App name = "The Great Email App"**, support email, logo, privacy/TOS URLs in GCP → APIs & Services → OAuth consent screen. If publishing status is "In production," any change re-triggers Google verification (days). Easier while still in "Testing." No code/rebuild needed. |
 | P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Phase 5 done 2026-12-03: Settings → Spam "What the filter has caught" — counts by layer (learning, brand, keywords, blocked, from-yourself), your Not spam / Mark as spam corrections, last 20 catches, Reset (local `spam-stats.json`). Checked on screen 2026-12-03. |
+| P1-17 | **Fast email preview** | 📋 PLANNED | **Tester ask (Tami, 2026-12-17):** "slow to load when you open an email". Every click opens a new IMAP connection, logs in and fetches the body (SelectMessageAsync → FetchBodyAsync); nothing is cached for the next click. Plan: keep opened bodies (HTML too) in cache.db and show them instantly; prefetch the newest ~50 bodies of the open folder in the background over one connection; keep one warm connection per account for clicks |
+| P1-18 | **Delete all** in a folder | 📋 PLANNED | **Tester ask (Tami, 2026-12-17):** "needs a delete all button". Button over the list (with a confirm showing the count) that moves every message in the folder to Trash; in Trash/Junk it empties. P1-12 Ctrl+A + Delete covers the same need for part of a folder |
 
 ---
 
