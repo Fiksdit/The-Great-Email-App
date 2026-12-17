@@ -34,3 +34,15 @@ Add a line when James states a new preference; change one only when James change
 > "check this folder real quick and see what the zip folder is ... i think it is just the files used to design the layout, and probably is not needed anymore, also check the rest of the app folder, and look for redundant or unnecessary files, but make sure you sync changes with github first"
 
 - **Went to:** removed `Great Email App.zip` (identical copy of `docs/design/`, already listed in `.gitignore`); rest of the audit reported in chat.
+
+### 2026-12-17 — Release DLLs signed, blocked start explained (from TAMISOFFICE)
+> "Yes, both"
+
+Answering: sign every DLL in a release, and show a message when Windows blocks one. v0.14.0 closed silently on Tami's PC because Smart App Control blocked the unsigned `GreatEmailApp.Core.dll`.
+
+- **Went to:** `scripts/release.ps1`, `src/GreatEmailApp/App.xaml.cs`, `scripts/SIGNING.md`, preflight Step 00, fix log.
+
+### 2026-12-17 — Update the repo from Tami's PC
+> "can you find this app in the github repository? you should have access, as it is not currently connected to the repository on this pc, if so you can update the app and notes there about this install"
+
+- **Went to:** preflight Step 00 "Fast path" (Smart App Control note, setup for someone other than James); [needs-testing.md](needs-testing.md) row 6 and question 2.

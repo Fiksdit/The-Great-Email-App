@@ -81,10 +81,12 @@ dotnet build   GreatEmailApp.sln -c Debug
 
 **Fast path for a new user PC (no rebuild needed)** — the user almost never wants to clone + build on every PC. The shipping path is:
 1. Download the latest release zip from https://github.com/Fiksdit/The-Great-Email-App/releases (look for `GreatEmailApp-vX.Y.Z.zip`).
-2. Extract anywhere; run `GreatEmailApp.exe`. Requires the .NET 8 Desktop Runtime (winget: `Microsoft.DotNet.DesktopRuntime.8`).
+2. Extract anywhere; run `GreatEmailApp.exe`. Requires the .NET 8 Desktop Runtime (winget: `Microsoft.DotNet.DesktopRuntime.8`). The zip is the app itself, not an installer. On Windows 11 with Smart App Control on, v0.14.0 and earlier close with no message at all, even with Run as administrator, because their DLLs are unsigned (`release.ps1` signed only the exe). See "Known launch blocker" below. Hit on `TAMISOFFICE` 2026-12-17; it ran once Smart App Control was off.
 3. Settings → Sync → Sign in with Google. The SyncCoordinator pulls the user's accounts/settings from Firestore automatically (`users/{uid}/settings/profile`).
 4. Settings → Sync → **Unlock with passphrase** (password vault, rulebook §7C) — restores every IMAP password to Credential Manager. Only if the vault was never set up (or the passphrase is lost) re-enter each password via the sidebar "Enter password" link.
 5. Future code updates land via Settings → About → Check for updates → Download & install.
+
+**A PC for someone other than James** (e.g. Tami on `TAMISOFFICE`, set up 2026-12-17): skip steps 3–4. Signing in to Sync with James's Google account copies James's mail accounts onto their PC. Use the sidebar **Add account** instead. Typing a fiksdit.com address fills in everything else: `mail.fiksdit.com`, IMAP 993 SSL/TLS, SMTP 465 SSL/TLS, and the full address as the username. They type only their display name (the From name people see) and their password, then Test Connection → Add Account. A forgotten password is reset in InMotion cPanel → Email Accounts → Manage.
 
 Only build from source when actively developing.
 

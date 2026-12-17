@@ -22,6 +22,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 3 | Spam stats and Sent list | After a day of mail, open Settings › Spam stats, then the Sent folder | The numbers look reasonable, and Sent rows show "To:" and the recipient | v0.14.0 | 2026-12-03 |
 | 4 | Changes made after v0.14.0 | Needs the next release or a dev build. Try: a message with dark text in dark mode, dragging a message to a folder, Mark all as read, unread counts after rules move mail, and sending a message | Dark text is readable, the drag moves the message, the counts match, and sent mail lands in the same Sent folder Outlook uses | FIX-2026-12-04-001, -002; FIX-2026-12-17-001 | 2026-12-04 |
 | 5 | Sign in with Google for a mail account | Same build as above: Add Account › Sign in with Google | The account connects without an app password. The Microsoft button needs an Azure registration first | P3-4 | 2026-12-04 |
+| 6 | Tami trying the app on her PC (`TAMISOFFICE`) | Tami runs v0.14.0 from the release zip on her Desktop with her fiksdit.com account. Ask her how it went after a few days. Smart App Control was turned off on that PC 2026-12-17 so the app could start | Her mail loads, she can send and reply, and it hasn't crashed | preflight Step 00 | 2026-12-17 |
 
 ---
 
@@ -32,3 +33,4 @@ Each one has a recommendation; "go with your recommendations" settles them all.
 | # | Question | Recommendation | Since |
 |---|----------|----------------|-------|
 | 1 | Heartland Lenders ("LOC Status") and Delta Dental mail goes to spam. Is it real mail you want? | If you do business with them, press **Not spam** on one of each and the filter learns. Otherwise leave it | 2026-12-03 |
+| 2 | What short name should Tami's PC (`TAMISOFFICE`) get in the session-name PC table (preflight Step -1)? | `TAMI` | 2026-12-17 |
