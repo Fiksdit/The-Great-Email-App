@@ -38,3 +38,29 @@ James asked for this after another session reported the app "not signed," when h
 - **Azure sign-in for signing** (`az` token for `codesigning.azure.net`) was valid until 18:16 today; it lapses after 90 days unused (see `scripts/SIGNING.md`).
 - **Next release (v0.15.0):** build with `publish.ps1`, sign with `release.ps1` (every file), zip with the line it prints. Never re-run `publish.ps1` to re-zip.
 - The other 5DLS apps (TGFF, TGFO, TGFR, Print Maestro) may have the same exe-only gap; worth running `release.ps1 -DryRun`-style checks on their latest releases.
+
+## Other 5DLS apps (checked the same day)
+
+| App | Signing today | Action | Microsoft registration? |
+|---|---|---|---|
+| Print Maestro | Electron signs inner files + installer; installer verified FIKS'D IT 2026-05-15 | Verify every file on next build | No |
+| The Great File Finder | `release.ps1` signs ONE file | Port every-file signing before next release | No |
+| The Great File Organizer | `release.ps1` signs ONE file; installed leftovers on Main PC all unsigned | Port every-file signing | No |
+| The Great File Restorer | `release.ps1` signs ONE file | Port every-file signing | No |
+| The Great Email App | Fixed (every file) | Release v0.15.0 signed with Rev 3 | **Yes, done 2026-12-17** |
+
+Each app has its own `Project/signing-check-2026-12-17.md` with these steps. ## Two different Azure things (do not mix them up)
+
+| | **Code signing** | **Microsoft app registration** |
+|---|---|---|
+| What it's for | Proves the program came from FIKS'D IT, so Windows (SmartScreen, Smart App Control) trusts it | Only for an app with a **"Sign in with Microsoft"** button (Hotmail / Outlook.com login) |
+| Where in Azure | Artifact Signing account **Fiksdit-Signing** → certificate profile **PrintMaestro** | Entra ID → App registrations |
+| Shared? | **One profile signs every 5DLS app.** "PrintMaestro" is only the profile's name in Azure; Windows shows the publisher as **FIKS'D IT** on all of them. The Basic plan allows a limited number of profiles, so there is no need for (and no paying for) a second one | One registration per app that has the button. Free. Today only **The Great Email App** has one (client ID `3a1ad304-a992-4df2-9258-f63b29ae8719`, registered 2026-12-17) |
+| Shows in the portal | Certificate profiles list | App registrations → **All applications** (NOT "Owned applications": James's login is a guest-type account in that directory, so "Owned" looks empty even when it worked) |
+
+## The lesson from the email app (2026-12-17)
+
+Its release script signed **only the main .exe**. Windows 11 **Smart App Control** then blocked the first **unsigned DLL** and the app closed silently on Tami's PC. Fix = sign **every .exe and .dll** in the release folder, then verify none is left unsigned. The working script: `B:\The-Great-Email-App\scripts\release.ps1` (Rev 3, FIX-2026-12-17-002) with `-PublishDir` and `-DryRun`. Full story: `B:\The-Great-Email-App\Project\signing-findings-2026-12-17.md`.
+
+Account-wide items (same for every app): certificate profile shows **expiry 2026-12-19** (check before the next signing run after that date); Azure shows **updated artifact-signing terms waiting for James to accept**; the `az` sign-in for signing lapses after 90 days unused (`az login --tenant a907e5a2-c0fe-4581-b73d-70c3fcbefd79 --scope "https://codesigning.azure.net/.default"`). Signing only works on James's main desktop (B:), where the tools are installed.
+
