@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 10
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 11
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 11: AppendToSentAsync picks the Sent folder by name before \Sent special-use (KI-3).
 // Rev 10: XOAUTH2 login for Microsoft / Google accounts (P3-4).
 // Rev 9: MarkAllSeenAsync — whole-folder mark read in one connection.
 // MailKit-backed IMAP. Single-shot operations: open → do → close. We do NOT
@@ -308,8 +309,12 @@ public sealed class ImapService : IImapService
             using var client = new ImapClient();
             await ConnectAndAuthenticateAsync(client, account, password, ct);
 
-            var sent = TryGetSpecial(client, Models.SpecialFolder.Sent)
-                       ?? await FindByNameAsync(client, Models.SpecialFolder.Sent, ct);
+            // Name first, then \Sent special-use (KI-3). cPanel/Dovecot flags both
+            // "Sent" and "Sent Messages" as \Sent, and the special-use lookup landed
+            // on "Sent Messages" while Outlook and webmail file into "Sent". Gmail
+            // has no top-level "Sent", so it still falls through to special-use.
+            var sent = await FindByNameAsync(client, Models.SpecialFolder.Sent, ct)
+                       ?? TryGetSpecial(client, Models.SpecialFolder.Sent);
             if (sent is null) return Result.Fail<bool>("No Sent folder found on this account.");
 
             await sent.OpenAsync(FolderAccess.ReadWrite, ct);

@@ -4,6 +4,35 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-17-001 — Extra "Sent Messages" folder; TGEA's sent mail split from Outlook's (KI-3)
+
+**Area:** `Services/ImapService.cs` · `AppendToSentAsync`
+**Status:** ✅ Fixed
+**Priority:** P3
+
+**Symptom:** jreed@fiksdit.com showed two Sent folders in the sidebar. `INBOX.Sent` held Outlook/webmail sent mail (4,089); `INBOX.Sent Messages` held only mail sent from TGEA (7).
+
+**Replicate:**
+1. On a cPanel/Dovecot account (mail.fiksdit.com), send a message from TGEA.
+2. The copy lands in `INBOX.Sent Messages`, not `INBOX.Sent`.
+
+**Root cause:** `AppendToSentAsync` asked MailKit for the `\Sent` special-use folder first. The server flags both `INBOX.Sent` and `INBOX.Sent Messages` as `\Sent` (LIST confirmed), and MailKit returned `Sent Messages`.
+
+**Tried:**
+- Nothing — diagnosed from `folders-cache.json` (both folders Special=Sent, counts 4087 vs 6) plus a read-only IMAP LIST; fixed on first attempt.
+
+**Fix:** Look the Sent folder up by name first (candidates "Sent", "Sent Items", "Sent Messages", in that order), then fall back to `\Sent` special-use. Gmail has no top-level "Sent" so it still uses special-use. Mailbox cleanup with owner approval: moved the 7 messages from `INBOX.Sent Messages` to `INBOX.Sent` (4,089 → 4,096) and deleted the empty folder; server LIST afterward shows only `INBOX.Sent`.
+
+**Files changed:**
+- `src/GreatEmailApp.Core/Services/ImapService.cs` (Rev 10 → 11)
+
+**Rulebook:** §8 KI-3 (now fixed).
+
+**Session:** 2026-12-17
+**Commit:** see git log (`fix(imap): save sent mail to INBOX.Sent`)
+
+---
+
 ## FIX-2026-12-04-002 — "Mark all as read" was slow and skipped mail past the newest 200
 
 **Area:** `Services/ImapService.cs` · `Services/IImapService.cs` · `MainViewModel` · `Controls/MailList.xaml`
