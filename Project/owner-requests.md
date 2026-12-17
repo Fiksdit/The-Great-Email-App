@@ -16,6 +16,7 @@ These apply on every PC. If Claude's memory on a PC says something different, th
 4. **Use what James already told you.** Don't add caveats that contradict it or ask for steps a code fix could have avoided.
 5. **"The screen" means the built-in Browser pane** in the Claude app, not a screenshot file. Look at what it shows now.
 6. **A screenshot James mentions** is in `C:\Users\jreed\OneDrive\Pictures\Screenshots`; read the newest few.
+7. **Ship test builds as real GitHub releases**, not zips to unzip by hand. Pam and Tami are testers; they update from Settings › About only when it's easy, and each one still chooses whether to install. Publish once the build and tests pass; don't hold a release back for James to test from a local zip first.
 7. **Never show the "How is Claude doing this session?" survey.** It's off in this repo's `.claude/settings.json`; on each PC, preflight Step 00 also turns it off in `~/.claude/settings.json`.
 
 Add a line when James states a new preference; change one only when James changes it.
@@ -61,3 +62,8 @@ Answering: sign every DLL in a release, and show a message when Windows blocks o
 Then, asked whether to cover his other PCs too: "Yes, all PCs".
 
 - **Went to:** `~/.claude/settings.json` on `TAMISOFFICE`; new repo `.claude/settings.json` (`CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`, `feedbackSurveyRate: 0`); preflight Step 00 per-PC check; preference 7 above.
+
+### 2026-12-17 — Publish v0.15.0 instead of testing from a zip
+> "yes, publishing it is still the easier alternative and it is all in testing phase, that is why it is on pams and tami's pc's, for them to test, so it only makes sense to make these changes to them easy to get and install, if not they won't update the app at all and or give me their feed back without me forcing them to."
+
+- **Went to:** preference 7 above; v0.15.0 published on GitHub Releases.
