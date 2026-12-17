@@ -34,4 +34,3 @@ Each one has a recommendation; "go with your recommendations" settles them all.
 | # | Question | Recommendation | Since |
 |---|----------|----------------|-------|
 | 1 | Heartland Lenders ("LOC Status") and Delta Dental mail goes to spam. Is it real mail you want? | If you do business with them, press **Not spam** on one of each and the filter learns. Otherwise leave it | 2026-12-03 |
-| 2 | What short name should Tami's PC (`TAMISOFFICE`) get in the session-name PC table (preflight Step -1)? | `TAMI` | 2026-12-17 |

@@ -47,3 +47,4 @@ Answering: sign every DLL in a release, and show a message when Windows blocks o
 > "can you find this app in the github repository? you should have access, as it is not currently connected to the repository on this pc, if so you can update the app and notes there about this install"
 
 - **Went to:** preflight Step 00 "Fast path" (Smart App Control note, setup for someone other than James); [needs-testing.md](needs-testing.md) row 6 and question 2.
+- Follow-up: James answered question 2 with "Yes, TAMI". `TAMISOFFICE` → `TAMI` added to the preflight Step -1 PC table; question removed.

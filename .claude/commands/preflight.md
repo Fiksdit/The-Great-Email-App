@@ -28,6 +28,7 @@ The owner works on several PCs, and the Claude app lists every PC's sessions tog
 | `POS1` | `POS` |
 | `Nitro` | `NTRO` |
 | `Alienware_PC` | `ALNW` |
+| `TAMISOFFICE` (Tami's office PC) | `TAMI` |
 | anything else | **ask the owner**, then add the row here. Don't invent one |
 
 - **`<MM/DD>`**: the local date the session started, from PowerShell `Get-Date -Format "MM/dd"`. It doesn't change if the session runs into another day.
