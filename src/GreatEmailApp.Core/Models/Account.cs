@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Models/Account.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 3
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 4: FindByEmail — one account per address (FIX-2026-12-17-004).
 
 namespace GreatEmailApp.Core.Models;
 
@@ -63,4 +64,17 @@ public sealed class Account
     public string SignatureNew { get; set; } = "";
     /// <summary>Added above the quoted email on replies and forwards.</summary>
     public string SignatureReply { get; set; } = "";
+
+    /// <summary>
+    /// The account already using this address (case and surrounding spaces
+    /// ignored), or null. Add Account refuses a second account for the same
+    /// address: two copies of one mailbox were showing up on a tester's PC.
+    /// </summary>
+    public static Account? FindByEmail(IEnumerable<Account> accounts, string? emailAddress)
+    {
+        var wanted = (emailAddress ?? "").Trim();
+        if (wanted.Length == 0) return null;
+        return accounts.FirstOrDefault(a =>
+            string.Equals((a.EmailAddress ?? "").Trim(), wanted, StringComparison.OrdinalIgnoreCase));
+    }
 }

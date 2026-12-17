@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/AddAccountDialog.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 2
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 3
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 3: the password form refuses an address that's already in the app, like
+//        the sign-in buttons do (FIX-2026-12-17-004).
 // Rev 2: Sign in with Microsoft / Google — browser sign-in, test, save (P3-4).
 
 using System.Threading;
@@ -110,8 +112,7 @@ public partial class AddAccountDialog : Window
             }
             var result = ((Result<MailSignInResult>.Ok)signIn).Value;
 
-            var already = _accountStore.LoadAll().FirstOrDefault(a =>
-                string.Equals(a.EmailAddress, result.EmailAddress, StringComparison.OrdinalIgnoreCase));
+            var already = Account.FindByEmail(_accountStore.LoadAll(), result.EmailAddress);
             if (already is not null)
             {
                 _vm.TestStatus = TestStatus.Failed;
@@ -162,6 +163,11 @@ public partial class AddAccountDialog : Window
         }
     }
 
+    private void ShowAlreadyAdded(string emailAddress) =>
+        MessageBox.Show(this,
+            $"{emailAddress.Trim()} is already in the app, so it wasn't added again.",
+            "Add Account", MessageBoxButton.OK, MessageBoxImage.Information);
+
     private void SetBusy(bool busy)
     {
         MicrosoftBtn.IsEnabled = GoogleBtn.IsEnabled = TestBtn.IsEnabled = SaveBtn.IsEnabled = !busy;
@@ -173,6 +179,12 @@ public partial class AddAccountDialog : Window
         {
             MessageBox.Show(this, "Email address is required.", "Add Account",
                 MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (Account.FindByEmail(_accountStore.LoadAll(), _vm.EmailAddress) is not null)
+        {
+            ShowAlreadyAdded(_vm.EmailAddress);
             return;
         }
 
@@ -207,6 +219,12 @@ public partial class AddAccountDialog : Window
 
             // Persist account config (no password), then password to credential store.
             var existing = _accountStore.LoadAll().ToList();
+            // Checked again: a sync can add the account while the test runs.
+            if (Account.FindByEmail(existing, account.EmailAddress) is not null)
+            {
+                ShowAlreadyAdded(account.EmailAddress);
+                return;
+            }
             existing.Add(account);
             _accountStore.Save(existing);
             _creds.Save(account.Id, account.Username, pwd);

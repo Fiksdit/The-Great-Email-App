@@ -256,6 +256,10 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
 
+### v0.15.1 — 2026-12-17
+**Bug fixes**
+- Fixed: the same email address could be added twice, which listed one mailbox twice. Add Account now says the address is already in the app.
+
 ### v0.15.0 — 2026-12-17
 **What's new**
 - **Sign in with Google or Microsoft** when adding an account: Gmail, Hotmail, Outlook.com and Live accounts connect through your browser, with no app password. (Gmail sign-in works for invited testers until Google approves the app.)

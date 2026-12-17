@@ -4,6 +4,37 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-17-004 — Pam's fiksdit account listed twice; Add Account allowed the same address twice
+
+**Area:** Add Account dialog (`AddAccountDialog.xaml.cs` · `Save_Click`)
+**Status:** ✅ Fixed (guard added; cause on Pam's PC not confirmed)
+**Priority:** P2
+
+**Symptom:** On Pam's PC (v0.15.0 testing) her only account, her fiksdit.com address, showed twice when she went to add a new account.
+
+**Replicate:**
+1. Settings › Accounts › Add account (or the sidebar's Add account), add an address with its password.
+2. Add the same address again: before this fix it saved a second account with a new Id.
+
+**Root cause:** The password form never checked whether the address was already in the app (every new account gets a fresh GUID). The Google/Microsoft sign-in buttons already refused a known address. Sync can't duplicate on its own: a pull replaces the whole roster (SyncCoordinator), it doesn't merge.
+
+**Tried:**
+- Nothing — found by reading the code. Not ruled out without Pam's PC: (a) the same account shown twice only in Settings › Accounts (a sync pull landing as the dialog closes reloads the list, then AddAccount_Click adds the result again); (b) Microsoft's own browser account picker listing one address as both work and personal account. If (a), Settings › Remove on the copy would delete both (same Id) and the saved password.
+
+**Fix:** `Account.FindByEmail` (case/space-insensitive). The password form refuses a known address before testing and again right before saving; the sign-in path uses the same helper.
+
+**Files changed:**
+- `src/GreatEmailApp.Core/Models/Account.cs` (Rev 3 → 4)
+- `src/GreatEmailApp/Views/Dialogs/AddAccountDialog.xaml.cs` (Rev 2 → 3)
+- `tests/GreatEmailApp.Tests/AccountDuplicateTests.cs` (new)
+
+**Rulebook:** None.
+
+**Session:** 2026-12-17
+**Commit:** (this commit)
+
+---
+
 ## FIX-2026-12-17-003 — Gmail/Hotmail: every sent email saved twice; Gmail server search shows each hit 2–3 times
 
 **Area:** `Services/ImapService.cs` · `AppendToSentAsync`, `SearchAllFoldersAsync`
