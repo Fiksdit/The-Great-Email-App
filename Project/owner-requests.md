@@ -29,3 +29,8 @@ Add a line when James states a new preference; change one only when James change
 > "then I will have you go through my other apps and make changes to them to have them also use the session naming style or make them better once this one has been updated."
 
 - **Went to:** preflight Steps -1, 1.5 and 6; refresh; EOD Steps 4.5, 5, 6 to 6.5; this file; [needs-testing.md](needs-testing.md).
+
+### 2026-12-17 — Folder cleanup
+> "check this folder real quick and see what the zip folder is ... i think it is just the files used to design the layout, and probably is not needed anymore, also check the rest of the app folder, and look for redundant or unnecessary files, but make sure you sync changes with github first"
+
+- **Went to:** removed `Great Email App.zip` (identical copy of `docs/design/`, already listed in `.gitignore`); rest of the audit reported in chat.
