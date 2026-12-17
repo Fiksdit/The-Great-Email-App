@@ -8,6 +8,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 **Area:** `scripts/release.ps1` (release signing) · `App.xaml.cs` startup
 **Status:** ⚠️ Open — built and tested on `TAMISOFFICE` (0 errors, no new warnings, 134/134 tests pass) and pushed; not released yet. Closes when a release signed with the new `release.ps1` starts on a PC with Smart App Control on (needs-testing row 7).
+**Update 2026-12-17 17:01 CT (Main PC):** the new `release.ps1` was run for real against the unzipped v0.14.0 release: 13 files signed + timestamped, 24/24 Valid inside the re-made `dist/GreatEmailApp-v0.14.0.zip`. Still open: start it on a PC with Smart App Control ON (Tami's was turned off). Details: `Project/signing-findings-2026-12-17.md`.
 **Priority:** P1
 
 **Symptom:** On Tami's PC (`TAMISOFFICE`), double-clicking `GreatEmailApp.exe` from the unzipped v0.14.0 release did nothing at all, with or without Run as administrator. No window, no error.
