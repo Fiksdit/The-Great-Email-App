@@ -1,6 +1,10 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 22
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 23
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 23: fast preview (P1-17). A click shows the body saved in cache.db when there
+//         is one (no server trip); otherwise it fetches and saves it. After a folder
+//         loads or refreshes, the newest PrefetchCount bodies (each under
+//         PrefetchMaxBytes) are fetched in the background over one connection.
 // Rev 21: Microsoft / Google accounts with no sign-in on this PC show "Sign in with …" (P3-4).
 // Rev 22: unread badges refresh from the server after rules file mail into folders.
 // Rev 20: MoveToFolder refuses a folder in another account (drag-and-drop can reach one).
@@ -78,6 +82,12 @@ public partial class MainViewModel : ObservableObject
 
     private CancellationTokenSource? _messageLoadCts;
     private CancellationTokenSource? _bodyLoadCts;
+    private CancellationTokenSource? _prefetchCts;
+
+    // NOTE: prefetch limits (P1-17). 50 = more than a screen of rows; 2 MB skips
+    // emails with big attachments, which still load on click as before.
+    private const int PrefetchCount = 50;
+    private const long PrefetchMaxBytes = 2 * 1024 * 1024;
     private DispatcherTimer? _markReadTimer;
     private MessageViewModel? _markReadPending;
 
@@ -465,6 +475,8 @@ public partial class MainViewModel : ObservableObject
         foreach (var m in ok.Value)
             Messages.Add(new MessageViewModel(m));
         MarkGroupTransitions();
+
+        StartBodyPrefetch(account, creds.Value.Password, folder.Model.FullPath, ok.Value);
 
         if (!string.IsNullOrEmpty(selectedUid))
         {
@@ -1070,6 +1082,8 @@ public partial class MainViewModel : ObservableObject
             if (first is not null)
                 await SelectMessageAsync(first);
 
+            StartBodyPrefetch(account, creds.Value.Password, folderPath, listed);
+
             // Signal the view that this was an explicit folder click so it
             // resets scroll to top. WPF's ScrollViewer doesn't auto-rewind
             // when the underlying ObservableCollection is rebuilt; without
@@ -1109,6 +1123,19 @@ public partial class MainViewModel : ObservableObject
         _bodyLoadCts = new CancellationTokenSource();
         var ct = _bodyLoadCts.Token;
 
+        // Saved on this PC (opened before, or prefetched)? Show it at once (P1-17).
+        var saved = await App.MessageCache.GetBodyAsync(account.Id, message.Model.FolderId, uid, ct);
+        if (ct.IsCancellationRequested) return;
+        if (saved is not null && saved.Matches(message.Model))
+        {
+            message.Model.BodyPlain = saved.PlainText;
+            message.Model.BodyHtml = saved.Html;
+            message.OnBodyLoaded();
+            OnPropertyChanged(nameof(SelectedMessage));
+            ArmMarkReadTimer(message);
+            return;
+        }
+
         var res = await _imap.FetchBodyAsync(account, creds.Value.Password, message.Model.FolderId, uid, ct);
         if (ct.IsCancellationRequested) return;
 
@@ -1118,6 +1145,9 @@ public partial class MainViewModel : ObservableObject
             message.Model.BodyHtml = ok.Value.Html;
             message.OnBodyLoaded();
             OnPropertyChanged(nameof(SelectedMessage));
+
+            _ = App.MessageCache.SaveBodyAsync(account.Id, message.Model.FolderId, uid,
+                message.Model.Subject, message.Model.SentAt, ok.Value.PlainText ?? "", ok.Value.Html ?? "");
 
             // Persist body text to the search cache so future searches can find on
             // body content (the poll-based indexer only writes envelopes).
@@ -1129,6 +1159,55 @@ public partial class MainViewModel : ObservableObject
         // -1 = never; 0 = immediately; otherwise wait N seconds and confirm we're
         // still on this same message before marking.
         ArmMarkReadTimer(message);
+    }
+
+    /// <summary>
+    /// Fetch and save the bodies of the newest emails in a folder in the
+    /// background, so clicking one shows it at once (P1-17). Skips emails that
+    /// already have a saved body; a new folder or refresh cancels the last run.
+    /// Doesn't mark anything read.
+    /// </summary>
+    private void StartBodyPrefetch(Account account, string password, string folderPath,
+        IReadOnlyList<Message> listed)
+    {
+        _prefetchCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _prefetchCts = cts;
+        var ct = cts.Token;
+        var newest = listed
+            .OrderByDescending(m => m.SentAt ?? DateTimeOffset.MinValue)
+            .Take(PrefetchCount)
+            .ToList();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var have = await App.MessageCache.GetSavedBodyUidsAsync(account.Id, folderPath, ct);
+                var todo = newest
+                    .Select(m => (Msg: m, Uid: uint.TryParse(m.Id, out var u) ? u : 0u))
+                    .Where(x => x.Uid > 0 && !have.Contains(x.Uid))
+                    .ToList();
+                if (todo.Count == 0 || ct.IsCancellationRequested) return;
+
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var res = await _imap.FetchBodiesAsync(account, password, folderPath,
+                    todo.Select(x => x.Uid).ToList(), PrefetchMaxBytes, ct);
+                if (res is not Result<Dictionary<uint, (string PlainText, string Html)>>.Ok ok) return;
+
+                foreach (var (msg, uid) in todo)
+                {
+                    if (!ok.Value.TryGetValue(uid, out var body)) continue;
+                    await App.MessageCache.SaveBodyAsync(account.Id, folderPath, uid,
+                        msg.Subject, msg.SentAt, body.PlainText, body.Html);
+                    await App.MessageCache.UpsertBodyAsync(account.Id, folderPath, uid, body.PlainText);
+                }
+                ActivityLog.Write("PREFETCH",
+                    $"{account.EmailAddress} {folderPath}: {ok.Value.Count} of {todo.Count} bodies in {sw.ElapsedMilliseconds} ms");
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { ActivityLog.Write("PREFETCH", $"failed: {ex.Message}"); }
+        });
     }
 
     private void ArmMarkReadTimer(MessageViewModel message)

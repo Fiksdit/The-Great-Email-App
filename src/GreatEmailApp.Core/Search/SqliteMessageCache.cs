@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp.Core/Search/SqliteMessageCache.cs
-// Created: 2026-04-30 | Revised: 2026-12-03 | Rev: 4
+// Created: 2026-04-30 | Revised: 2026-12-17 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: message_bodies — saved plain + HTML bodies for instant preview (P1-17).
+//        A separate table, so big HTML never goes through the FTS triggers;
+//        a trigger drops a body when its envelope row is deleted (prune/move).
 //
 // SQLite-backed message envelope + body cache, with FTS5 for search.
 // Schema:
@@ -90,6 +93,25 @@ public sealed class SqliteMessageCache : IMessageCache
                 VALUES ('delete', old.rowid, old.sender, old.sender_email, old.subject, old.preview, old.body_plain);
                 INSERT INTO messages_fts(rowid, sender, sender_email, subject, preview, body_plain)
                 VALUES (new.rowid, new.sender, new.sender_email, new.subject, new.preview, new.body_plain);
+            END;", ct);
+
+        // Saved bodies for instant preview (P1-17). Same key as messages.
+        await Exec(conn, @"
+            CREATE TABLE IF NOT EXISTS message_bodies (
+                account_id   TEXT NOT NULL,
+                folder_path  TEXT NOT NULL,
+                uid          INTEGER NOT NULL,
+                subject      TEXT NOT NULL DEFAULT '',
+                sent_at      TEXT,
+                body_plain   TEXT NOT NULL DEFAULT '',
+                body_html    TEXT NOT NULL DEFAULT '',
+                saved_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (account_id, folder_path, uid)
+            );", ct);
+        await Exec(conn, @"
+            CREATE TRIGGER IF NOT EXISTS messages_bodies_ad AFTER DELETE ON messages BEGIN
+                DELETE FROM message_bodies
+                WHERE account_id = old.account_id AND folder_path = old.folder_path AND uid = old.uid;
             END;", ct);
     }
 
@@ -202,6 +224,38 @@ public sealed class SqliteMessageCache : IMessageCache
                     if (!keep.Contains((uint)uid)) gone.Add(uid);
                 }
             }
+
+            // Saved bodies (P1-17) whose email left the folder before its
+            // envelope row was written: the envelope trigger can't catch these.
+            var goneBodies = new List<long>();
+            await using (var selB = conn.CreateCommand())
+            {
+                selB.CommandText = @"SELECT uid FROM message_bodies
+                    WHERE account_id = @aid AND folder_path = @folder AND uid >= @floor;";
+                selB.Parameters.AddWithValue("@aid", accountId);
+                selB.Parameters.AddWithValue("@folder", folderPath);
+                selB.Parameters.AddWithValue("@floor", (long)floor);
+                await using var rdrB = await selB.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await rdrB.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    var uid = rdrB.GetInt64(0);
+                    if (!keep.Contains((uint)uid)) goneBodies.Add(uid);
+                }
+            }
+            if (goneBodies.Count > 0)
+            {
+                await using var delB = conn.CreateCommand();
+                delB.CommandText = "DELETE FROM message_bodies WHERE account_id = @aid AND folder_path = @folder AND uid = @uid;";
+                delB.Parameters.AddWithValue("@aid", accountId);
+                delB.Parameters.AddWithValue("@folder", folderPath);
+                var pB = delB.Parameters.Add("@uid", SqliteType.Integer);
+                foreach (var uid in goneBodies)
+                {
+                    pB.Value = uid;
+                    await delB.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+            }
+
             if (gone.Count == 0) return Result.Ok(0);
 
             await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
@@ -272,6 +326,87 @@ public sealed class SqliteMessageCache : IMessageCache
             return Result.Fail<bool>($"UpsertBody failed: {ex.Message}", ex);
         }
         finally { _writeGate.Release(); }
+    }
+
+    public async Task<Result<bool>> SaveBodyAsync(
+        string accountId, string folderPath, uint uid,
+        string subject, DateTimeOffset? sentAt, string plainText, string html,
+        CancellationToken ct = default)
+    {
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var conn = new SqliteConnection(_connStr);
+            await conn.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO message_bodies (account_id, folder_path, uid, subject, sent_at, body_plain, body_html, saved_at)
+                VALUES (@aid, @folder, @uid, @subject, @sent, @plain, @html, CURRENT_TIMESTAMP)
+                ON CONFLICT(account_id, folder_path, uid) DO UPDATE SET
+                    subject = excluded.subject, sent_at = excluded.sent_at,
+                    body_plain = excluded.body_plain, body_html = excluded.body_html,
+                    saved_at = excluded.saved_at;";
+            cmd.Parameters.AddWithValue("@aid", accountId);
+            cmd.Parameters.AddWithValue("@folder", folderPath);
+            cmd.Parameters.AddWithValue("@uid", (long)uid);
+            cmd.Parameters.AddWithValue("@subject", subject ?? "");
+            cmd.Parameters.AddWithValue("@sent", sentAt is { } s ? s.ToUniversalTime().ToString("O") : DBNull.Value);
+            cmd.Parameters.AddWithValue("@plain", plainText ?? "");
+            cmd.Parameters.AddWithValue("@html", html ?? "");
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return Result.Ok(true);
+        }
+        catch (Exception ex)
+        {
+            return Result.Fail<bool>($"SaveBody failed: {ex.Message}", ex);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    public async Task<CachedBody?> GetBodyAsync(
+        string accountId, string folderPath, uint uid, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var conn = new SqliteConnection(_connStr);
+            await conn.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT subject, sent_at, body_plain, body_html FROM message_bodies
+                WHERE account_id = @aid AND folder_path = @folder AND uid = @uid;";
+            cmd.Parameters.AddWithValue("@aid", accountId);
+            cmd.Parameters.AddWithValue("@folder", folderPath);
+            cmd.Parameters.AddWithValue("@uid", (long)uid);
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await r.ReadAsync(ct).ConfigureAwait(false)) return null;
+            DateTimeOffset? sent = r.IsDBNull(1) ? null
+                : DateTimeOffset.TryParse(r.GetString(1), System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+            return new CachedBody(r.GetString(0), sent, r.GetString(2), r.GetString(3));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;   // a cache miss just means "fetch from the server"
+        }
+    }
+
+    public async Task<HashSet<uint>> GetSavedBodyUidsAsync(
+        string accountId, string folderPath, CancellationToken ct = default)
+    {
+        var uids = new HashSet<uint>();
+        try
+        {
+            await using var conn = new SqliteConnection(_connStr);
+            await conn.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT uid FROM message_bodies WHERE account_id = @aid AND folder_path = @folder;";
+            cmd.Parameters.AddWithValue("@aid", accountId);
+            cmd.Parameters.AddWithValue("@folder", folderPath);
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await r.ReadAsync(ct).ConfigureAwait(false)) uids.Add((uint)r.GetInt64(0));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { /* empty = prefetch everything */ }
+        return uids;
     }
 
     public async Task<Result<List<Message>>> GetEnvelopesAsync(

@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/IImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 5
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 6
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 6: FetchBodiesAsync — prefetch many bodies over one connection (P1-17).
 // Rev 5: MarkAllSeenAsync.
 
 using GreatEmailApp.Core.Models;
@@ -28,6 +29,16 @@ public interface IImapService
     Task<Result<(string PlainText, string Html)>> FetchBodyAsync(
         Account account, string password, string folderFullPath, uint uid,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Fetch several bodies over one connection, for prefetch (P1-17). Emails
+    /// larger than <paramref name="maxBytes"/> (big attachments) are skipped.
+    /// Doesn't mark anything read. Returns what it got; a failure part-way
+    /// returns the bodies fetched so far.
+    /// </summary>
+    Task<Result<Dictionary<uint, (string PlainText, string Html)>>> FetchBodiesAsync(
+        Account account, string password, string folderFullPath,
+        IReadOnlyList<uint> uids, long maxBytes, CancellationToken ct = default);
 
     /// <summary>Add or remove the \Seen flag.</summary>
     Task<Result<bool>> SetSeenAsync(Account account, string password,

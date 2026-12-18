@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 12
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 13
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 13: FetchBodiesAsync — prefetch bodies over one connection for instant preview (P1-17).
 // Rev 12: no Sent copy where the server saves its own (Gmail, Outlook.com / Microsoft 365);
 //         server search skips Gmail's All Mail / Starred / Important copies of a hit
 //         already found in a real folder.
@@ -609,6 +610,54 @@ public sealed class ImapService : IImapService
             if (match is not null) return match;
         }
         return null;
+    }
+
+    public async Task<Result<Dictionary<uint, (string PlainText, string Html)>>> FetchBodiesAsync(
+        Account account, string password, string folderFullPath,
+        IReadOnlyList<uint> uids, long maxBytes, CancellationToken ct = default)
+    {
+        var got = new Dictionary<uint, (string PlainText, string Html)>();
+        if (uids.Count == 0) return Result.Ok(got);
+        try
+        {
+            using var client = new ImapClient();
+            await ConnectAndAuthenticateAsync(client, account, password, ct);
+
+            var folder = await GetFolderByPathAsync(client, folderFullPath, ct);
+            if (folder is null)
+            {
+                await client.DisconnectAsync(true, ct);
+                return Result.Fail<Dictionary<uint, (string, string)>>($"Folder not found: {folderFullPath}");
+            }
+            await folder.OpenAsync(FolderAccess.ReadOnly, ct);
+
+            // Sizes first, so one email with a 20 MB attachment can't hold up the rest.
+            var sizes = await folder.FetchAsync(uids.Select(u => new UniqueId(u)).ToList(),
+                MessageSummaryItems.UniqueId | MessageSummaryItems.Size, ct);
+            var wanted = sizes.Where(s => (s.Size ?? 0) <= maxBytes).Select(s => s.UniqueId).ToHashSet();
+
+            foreach (var uid in uids)   // caller's order: newest first
+            {
+                ct.ThrowIfCancellationRequested();
+                var id = new UniqueId(uid);
+                if (!wanted.Contains(id)) continue;
+                try
+                {
+                    // GetMessageAsync fetches BODY.PEEK[]: the email stays unread.
+                    var msg = await folder.GetMessageAsync(id, ct);
+                    got[uid] = (msg.TextBody ?? "", msg.HtmlBody ?? "");
+                }
+                catch (MessageNotFoundException) { /* deleted meanwhile */ }
+            }
+
+            await client.DisconnectAsync(true, ct);
+            return Result.Ok(got);
+        }
+        catch (Exception ex)
+        {
+            if (got.Count > 0 && ex is not OperationCanceledException) return Result.Ok(got);
+            return Result.Fail<Dictionary<uint, (string, string)>>(SanitizeError(ex), ex);
+        }
     }
 
     public async Task<Result<(string PlainText, string Html)>> FetchBodyAsync(
