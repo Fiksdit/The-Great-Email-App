@@ -36,6 +36,25 @@ Add a line when James states a new preference; change one only when James change
 
 - **Went to:** roadmap P1-19 (splitters), P1-20 (Appearance). Pam will do design edits after this.
 
+### 2026-12-17 — Spam folder: Outlook and iPhone (added at EOD)
+> "you already know all spam filters are turned off on the host side"
+
+> "outlook i try not to open ... we know it sends to the spam box so anything there is outlook....oh yeah, i forgot about iphone, they have filters on too ... which is why we move ours to a different folder"
+
+> "yes jreed is installed on the iphone mail app, and not going anywhere, so we will have to live with its filter and ours for now, all outlook session are off though for now"
+
+- **Went to:** rulebook §19 (2026-12-17, "Who moved this email?") and KI-6. No change to the phone or the host.
+
+### 2026-12-17 — Train the spam filter (added at EOD)
+> "ok, train the spam filter" → "Drive the app for me" → "Yes, move and retrain"
+
+- **Went to:** Settings › Spam (14 blocked, 7 trusted); 35 emails refiled; filter retrained; roadmap P1-16; [needs-testing.md](needs-testing.md) row 13.
+
+### 2026-12-16 — Review unread mail for spam mistakes; extra Sent folder (added at EOD)
+> "first we need to go through all the emails that are not read, and look for spam emails that are not spam and perhaps emails marked as spam that should not be, also, for some reason we have an extra folder named sent messages in the app that is not needed"
+
+- **Went to:** read-only scan of 937 unread emails, 5 moved with James's OK; FIX-2026-12-17-001 (`fa4bfd5`).
+
 ### 2026-12-17 — Session names and setup, from The Great Accountant
 > "then I will have you go through my other apps and make changes to them to have them also use the session naming style or make them better once this one has been updated."
 
