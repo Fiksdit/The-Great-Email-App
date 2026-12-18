@@ -261,6 +261,10 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
 
+### v0.17.1 — 2026-12-18
+**Fixed**
+- **Search at the top works again.** Typed words are no longer cut off. If the app's saved copy of your mail gets damaged, the app now notices and starts a fresh one by itself (your mail is safe on the server); before, search just said "No matches." The results now also offer **Search the server for …** to look through every folder.
+
 ### v0.17.0 — 2026-12-18
 **What's new**
 - **Easier to resize the panes.** The dividers between the folder list, the email list and the reading pane are much easier to grab, light up when you're on them, and the app now remembers where you left them.
