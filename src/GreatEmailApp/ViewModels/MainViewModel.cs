@@ -1,6 +1,11 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 23
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 24
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 24: multi-select (P1-12): Ctrl/Shift+click and Ctrl+A select several rows
+//         (Core ListSelection); Delete, Archive, Junk, Mark as spam / Not spam and
+//         Move act on the whole selection, one connection per folder (MoveManyAsync).
+//         Delete all (P1-18) moves every email in the folder to Trash; in Trash it
+//         runs the existing Empty folder (permanent, with its own warning).
 // Rev 23: fast preview (P1-17). A click shows the body saved in cache.db when there
 //         is one (no server trip); otherwise it fetches and saves it. After a folder
 //         loads or refreshes, the newest PrefetchCount bodies (each under
@@ -126,6 +131,17 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Bulk-clear button shows in a marked view that has rows.</summary>
     public bool CanClearAllMarks => IsMarkedViewActive && Messages.Count > 0;
     private CancellationTokenSource? _flaggedLoadCts;
+
+    /// <summary>Delete all (P1-18) shows for a real folder, not the Flagged/Priority views.</summary>
+    public bool CanDeleteAll => SelectedFolder is { } f && !string.IsNullOrEmpty(f.Model.FullPath);
+    /// <summary>In Trash the button empties it (permanent, asks first); elsewhere it moves to Trash.</summary>
+    public string DeleteAllLabel => SelectedFolder?.Model.Special == SpecialFolder.Deleted ? "Empty Trash" : "Delete all";
+
+    partial void OnSelectedFolderChanged(FolderViewModel? value)
+    {
+        OnPropertyChanged(nameof(CanDeleteAll));
+        OnPropertyChanged(nameof(DeleteAllLabel));
+    }
 
     partial void OnMarkedViewChanged(MailMark? value)
     {
@@ -1101,10 +1117,202 @@ public partial class MainViewModel : ObservableObject
     private async Task SelectMessageAsync(MessageViewModel? message)
     {
         if (message is null) return;
-        if (SelectedMessage is not null) SelectedMessage.IsSelected = false;
+        foreach (var other in Messages)
+            if (other.IsSelected && !ReferenceEquals(other, message)) other.IsSelected = false;
+        if (SelectedMessage is not null && !ReferenceEquals(SelectedMessage, message))
+            SelectedMessage.IsSelected = false;
         message.IsSelected = true;
+        _selectionAnchor = message;
         SelectedMessage = message;
+        await ShowInReadingPaneAsync(message);
+    }
 
+    // ─── Multi-select (P1-12) ─────────────────────────────────────────
+
+    private MessageViewModel? _selectionAnchor;
+
+    /// <summary>The rows selected in the list (one, or several after Ctrl/Shift+click or Ctrl+A).
+    /// Only rows the filter pills and search box leave on screen count.</summary>
+    public IReadOnlyList<MessageViewModel> SelectedMessages => VisibleMessages().Where(m => m.IsSelected).ToList();
+
+    /// <summary>
+    /// The rows on screen, in order. The pills and search hide rows through the
+    /// default collection view, so Ctrl+A / Shift+click / Delete must never reach
+    /// a hidden email.
+    /// </summary>
+    private List<MessageViewModel> VisibleMessages()
+    {
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(Messages);
+        return view is null ? Messages.ToList() : view.Cast<MessageViewModel>().ToList();
+    }
+
+    /// <summary>A row click from the list. Plain click opens it; Ctrl / Shift build a selection.</summary>
+    public async Task ClickMessageAsync(MessageViewModel message, bool ctrl, bool shift)
+    {
+        if (!ctrl && !shift)
+        {
+            await SelectMessageAsync(message);
+            return;
+        }
+        var rows = VisibleMessages();
+        foreach (var hidden in Messages.Except(rows)) hidden.IsSelected = false;
+        int clicked = rows.IndexOf(message);
+        if (clicked < 0) return;
+        int anchor = _selectionAnchor is null ? -1 : rows.IndexOf(_selectionAnchor);
+        var current = rows.Select((m, i) => (m, i)).Where(x => x.m.IsSelected).Select(x => x.i).ToList();
+
+        var (selected, newAnchor) = GreatEmailApp.Core.Services.ListSelection.Click(
+            current, anchor < 0 ? null : anchor, clicked, ctrl, shift);
+        for (int i = 0; i < rows.Count; i++) rows[i].IsSelected = selected.Contains(i);
+        _selectionAnchor = rows[newAnchor];
+        StatusMessage = selected.Count > 1 ? $"{selected.Count} selected." : StatusMessage;
+
+        if (message.IsSelected)
+        {
+            SelectedMessage = message;
+            await ShowInReadingPaneAsync(message);
+        }
+        else if (ReferenceEquals(SelectedMessage, message))
+        {
+            SelectedMessage = rows.LastOrDefault(m => m.IsSelected);
+        }
+    }
+
+    /// <summary>Ctrl+A: select every row in the list.</summary>
+    public void SelectAllMessages()
+    {
+        var rows = VisibleMessages();
+        if (rows.Count == 0) return;
+        foreach (var m in Messages) m.IsSelected = rows.Contains(m);
+        if (_selectionAnchor is null || !rows.Contains(_selectionAnchor)) _selectionAnchor = rows[0];
+        if (SelectedMessage is null || !rows.Contains(SelectedMessage)) SelectedMessage = rows[0];
+        StatusMessage = $"{rows.Count} selected.";
+    }
+
+    /// <summary>
+    /// What a command acts on: the whole selection when <paramref name="m"/> is
+    /// part of a multi-row selection, otherwise just that message.
+    /// </summary>
+    private List<MessageViewModel> TargetsFor(MessageViewModel? m)
+    {
+        m ??= SelectedMessage;
+        if (m is null) return new();
+        var sel = SelectedMessages.ToList();
+        return sel.Count > 1 && sel.Contains(m) ? sel : new() { m };
+    }
+
+    /// <summary>
+    /// Move several messages: one server connection per source folder (a
+    /// Flagged/Priority view can mix folders and accounts). Exactly one of
+    /// <paramref name="dstSpecial"/> / <paramref name="dstFolder"/> is set.
+    /// </summary>
+    private async Task MoveSelectionAsync(List<MessageViewModel> targets, SpecialFolder? dstSpecial,
+        FolderViewModel? dstFolder, string doneText)
+    {
+        int firstIndex = targets.Select(t => Messages.IndexOf(t)).Where(i => i >= 0).DefaultIfEmpty(0).Min();
+        int moved = 0;
+        var errors = new List<string>();
+        StatusMessage = $"Moving {targets.Count} emails…";
+
+        foreach (var group in targets.GroupBy(t => (t.Model.AccountId, t.Model.FolderId)))
+        {
+            var account = Accounts.FirstOrDefault(a => a.Model.Id == group.Key.AccountId)?.Model;
+            var creds = account is null ? null : _creds.Read(account.Id);
+            if (account is null || creds is null) { errors.Add("no password stored"); continue; }
+            if (dstFolder is not null && !string.IsNullOrEmpty(dstFolder.Model.AccountId)
+                && dstFolder.Model.AccountId != account.Id)
+            {
+                errors.Add("can't move mail between accounts");
+                continue;
+            }
+            var items = group.Select(m => (Vm: m, Uid: uint.TryParse(m.Model.Id, out var u) ? u : 0u))
+                             .Where(x => x.Uid > 0).ToList();
+            var res = await _imap.MoveManyAsync(account, creds.Value.Password, group.Key.FolderId,
+                items.Select(x => x.Uid).ToList(), dstSpecial, dstFolder?.Model.FullPath);
+            if (res is Result<(int Moved, string Destination)>.Ok)
+            {
+                foreach (var (vm, uid) in items)
+                {
+                    if (vm.Unread) UpdateFolderUnreadCount(vm.Model.FolderId, -1);
+                    Messages.Remove(vm);
+                    _ = App.MessageCache.RemoveAsync(account.Id, vm.Model.FolderId, uid);
+                    moved++;
+                }
+            }
+            else errors.Add(res.AsError);
+        }
+
+        MarkGroupTransitions();
+        var next = Messages.ElementAtOrDefault(firstIndex) ?? Messages.LastOrDefault();
+        if (next is not null) await SelectMessageAsync(next);
+        else SelectedMessage = null;
+        StatusMessage = errors.Count == 0
+            ? $"{doneText} {moved} emails."
+            : $"{doneText} {moved} of {targets.Count} emails. Couldn't move the rest: {string.Join("; ", errors.Distinct())}";
+    }
+
+    /// <summary>
+    /// Delete all (P1-18, Tami's ask): move every email in the folder, not just the
+    /// 200 loaded, to Trash after a confirm. In Trash this is Empty Trash: the
+    /// existing Empty folder, which deletes permanently and warns first.
+    /// </summary>
+    [RelayCommand]
+    private async Task DeleteAllInFolderAsync(FolderViewModel? folder)
+    {
+        folder ??= SelectedFolder;
+        if (folder is null || string.IsNullOrEmpty(folder.Model.FullPath)) return;
+        if (folder.Model.Special == SpecialFolder.Deleted)
+        {
+            await EmptyFolderAsync(folder);
+            return;
+        }
+
+        var account = Accounts.FirstOrDefault(a => a.Model.Id == folder.Model.AccountId)?.Model;
+        if (account is null) return;
+        var creds = _creds.Read(account.Id);
+        if (creds is null) { StatusMessage = $"No password stored for {account.EmailAddress}."; return; }
+
+        int count = Math.Max(folder.Model.TotalCount,
+            Messages.Count(m => m.Model.FolderId == folder.Model.FullPath));
+        if (count == 0) { StatusMessage = $"{folder.Name} is already empty."; return; }
+        var confirm = MessageBox.Show(
+            $"Move all {count} email{(count == 1 ? "" : "s")} in \"{folder.Name}\" to Trash?\n\n" +
+            "You can get them back from the Trash folder.",
+            "Delete all", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+        if (confirm != MessageBoxResult.OK) return;
+
+        IsBusy = true;
+        StatusMessage = $"{folder.Name}: moving everything to Trash…";
+        try
+        {
+            var res = await _imap.MoveManyAsync(account, creds.Value.Password, folder.Model.FullPath,
+                null, SpecialFolder.Deleted, null);
+            if (res is Result<(int Moved, string Destination)>.Ok ok)
+            {
+                foreach (var m in Messages.Where(m => m.Model.FolderId == folder.Model.FullPath).ToList())
+                    Messages.Remove(m);
+                if (SelectedMessage is not null && !Messages.Contains(SelectedMessage)) SelectedMessage = null;
+                _ = App.MessageCache.PruneFolderAsync(account.Id, folder.Model.FullPath,
+                    Array.Empty<uint>(), complete: true);
+                folder.Model.UnreadCount = 0;
+                folder.Model.TotalCount = 0;
+                folder.OnUnreadChanged();
+                MarkGroupTransitions();
+                UpdateListEmptyState();
+                StatusMessage = $"Moved {ok.Value.Moved} email{(ok.Value.Moved == 1 ? "" : "s")} from {folder.Name} to Trash.";
+                _ = RefreshFolderCountsAsync(account.Id, CancellationToken.None);
+            }
+            else
+            {
+                StatusMessage = $"Couldn't delete all: {res.AsError}";
+            }
+        }
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>Open a message in the reading pane: saved body or server fetch, then the mark-read timer.</summary>
+    private async Task ShowInReadingPaneAsync(MessageViewModel message)
+    {
         // Cancel any pending mark-as-read for the previously selected message,
         // then arm a new timer for THIS one.
         CancelPendingMarkRead();
@@ -1361,15 +1569,23 @@ public partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private Task ArchiveAsync(MessageViewModel? message)
-        => MoveToSpecialAsync(message ?? SelectedMessage, SpecialFolder.Archive, "Archived");
+        => MoveTargetsToSpecialAsync(message, SpecialFolder.Archive, "Archived");
 
     [RelayCommand]
     private Task DeleteAsync(MessageViewModel? message)
-        => MoveToSpecialAsync(message ?? SelectedMessage, SpecialFolder.Deleted, "Deleted");
+        => MoveTargetsToSpecialAsync(message, SpecialFolder.Deleted, "Deleted");
 
     [RelayCommand]
     private Task JunkAsync(MessageViewModel? message)
-        => MoveToSpecialAsync(message ?? SelectedMessage, SpecialFolder.Junk, "Marked as junk");
+        => MoveTargetsToSpecialAsync(message, SpecialFolder.Junk, "Marked as junk");
+
+    /// <summary>One message as before; a multi-row selection in one go (P1-12).</summary>
+    private Task MoveTargetsToSpecialAsync(MessageViewModel? message, SpecialFolder dst, string verb)
+    {
+        var targets = TargetsFor(message);
+        if (targets.Count <= 1) return MoveToSpecialAsync(targets.FirstOrDefault(), dst, verb);
+        return MoveSelectionAsync(targets, dst, null, verb);
+    }
 
     /// <summary>
     /// "Mark as spam": adds the sender to the spam filter's blocked list (so
@@ -1381,7 +1597,11 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task MarkAsSpamAsync(MessageViewModel? message)
     {
-        var m = message ?? SelectedMessage;
+        foreach (var t in TargetsFor(message)) await MarkAsSpamOneAsync(t);
+    }
+
+    private async Task MarkAsSpamOneAsync(MessageViewModel? m)
+    {
         if (m is null) return;
 
         // Record the miss BEFORE learning from it, so the log shows what the
@@ -1423,7 +1643,11 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task NotSpamAsync(MessageViewModel? message)
     {
-        var m = message ?? SelectedMessage;
+        foreach (var t in TargetsFor(message)) await NotSpamOneAsync(t);
+    }
+
+    private async Task NotSpamOneAsync(MessageViewModel? m)
+    {
         if (m is null) return;
 
         var sender = (m.SenderEmail ?? "").Trim();
@@ -1503,6 +1727,12 @@ public partial class MainViewModel : ObservableObject
     {
         var (m, f) = p;
         if (m is null || f is null || string.IsNullOrEmpty(f.Model.FullPath)) return;
+        var targets = TargetsFor(m).Where(t => t.Model.FolderId != f.Model.FullPath).ToList();
+        if (targets.Count > 1)
+        {
+            await MoveSelectionAsync(targets, null, f, $"Moved to {f.Name}:");
+            return;
+        }
         var account = Accounts.FirstOrDefault(a => a.Model.Id == m.Model.AccountId)?.Model;
         if (account is null) return;
         var creds = _creds.Read(account.Id);

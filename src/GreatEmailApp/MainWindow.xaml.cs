@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/MainWindow.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-06-12 | Rev: 2
-// Changed by: Claude Opus 4.8 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 3
+// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 3: Ctrl+A selects every message in the list (P1-12).
 
 using System;
 using System.Collections.Generic;
@@ -57,6 +58,14 @@ public partial class MainWindow : Window
                     vm.DeleteCommand.Execute(vm.SelectedMessage);
                     e.Handled = true;
                 }
+                break;
+
+            // Ctrl+A — select every message in the list (P1-12). Text boxes keep
+            // their own Ctrl+A (select all text).
+            case Key.A when Keyboard.Modifiers == ModifierKeys.Control:
+                if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) break;
+                vm.SelectAllMessages();
+                e.Handled = true;
                 break;
 
             // Ctrl+R — reply to the selected message.

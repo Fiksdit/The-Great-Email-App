@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp/Controls/MailList.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 12
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 13
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 13: multi-select (P1-12): Ctrl/Shift+click; a plain press on a row inside a
+//         selection waits for the release, so dragging moves the whole selection;
+//         right-click inside a selection keeps it.
 // Rev 12: drag a message row onto a sidebar folder to move it (P1-4b).
 
 using System.Collections.Generic;
@@ -41,13 +44,34 @@ public partial class MailList : UserControl
         Dispatcher.BeginInvoke(new Action(() => MessageScroll?.ScrollToTop()));
     }
 
+    private MessageViewModel? _pendingPlainClick;
+
     private void Row_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is MessageViewModel msg
-            && DataContext is MainViewModel vm)
+        if (sender is not FrameworkElement fe || fe.Tag is not MessageViewModel msg
+            || DataContext is not MainViewModel vm) return;
+
+        var mods = Keyboard.Modifiers;
+        bool ctrl = (mods & ModifierKeys.Control) != 0;
+        bool shift = (mods & ModifierKeys.Shift) != 0;
+
+        // A plain press on a row that's part of a multi-row selection might be
+        // the start of a drag of the whole selection: decide on release.
+        if (!ctrl && !shift && msg.IsSelected && vm.SelectedMessages.Count > 1)
         {
-            vm.SelectMessageCommand.Execute(msg);
+            _pendingPlainClick = msg;
+            return;
         }
+        _pendingPlainClick = null;
+        _ = vm.ClickMessageAsync(msg, ctrl, shift);
+    }
+
+    private void Row_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_pendingPlainClick is { } msg && sender is FrameworkElement fe
+            && ReferenceEquals(fe.Tag, msg) && DataContext is MainViewModel vm)
+            _ = vm.ClickMessageAsync(msg, ctrl: false, shift: false);
+        _pendingPlainClick = null;
     }
 
     // ----- Drag a message onto a sidebar folder to move it (P1-4b) ----- //
@@ -86,15 +110,18 @@ public partial class MailList : UserControl
         _dragStart = null;
         _dragCandidate = null;
         // Blocks until the drop (or cancel); the folder row runs the move.
+        _pendingPlainClick = null;   // a drag, not a click: keep the selection
         DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(MessageDragFormat, msg), DragDropEffects.Move);
     }
 
     private void Row_RightClick(object sender, MouseButtonEventArgs e)
     {
-        // Select the message before the menu opens so the action targets it.
+        // Select the message before the menu opens so the action targets it —
+        // unless it's part of a multi-row selection: then the menu acts on all of them.
         if (sender is FrameworkElement fe && fe.Tag is MessageViewModel msg
             && DataContext is MainViewModel vm)
         {
+            if (msg.IsSelected && vm.SelectedMessages.Count > 1) return;
             vm.SelectMessageCommand.Execute(msg);
         }
     }

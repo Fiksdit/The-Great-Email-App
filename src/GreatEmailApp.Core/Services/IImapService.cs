@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/IImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 6
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 7
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 7: MoveManyAsync — move a selection or a whole folder in one connection (P1-12, P1-18).
 // Rev 6: FetchBodiesAsync — prefetch many bodies over one connection (P1-17).
 // Rev 5: MarkAllSeenAsync.
 
@@ -75,6 +76,17 @@ public interface IImapService
     Task<Result<int>> SetMarkBulkAsync(Account account, string password,
         IReadOnlyList<(string FolderFullPath, uint Uid)> messages, MailMark mark, bool on,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Move several messages, or every message in the folder (<paramref name="uids"/>
+    /// null), over one connection, in batches of 500 (P1-12 multi-select, P1-18
+    /// Delete all). The destination is a special-use folder (<paramref name="dstSpecial"/>,
+    /// e.g. Trash) or a full path (<paramref name="dstFolderFullPath"/>). Moves, never
+    /// expunges. Returns how many moved and the destination's full path.
+    /// </summary>
+    Task<Result<(int Moved, string Destination)>> MoveManyAsync(Account account, string password,
+        string srcFolderFullPath, IReadOnlyList<uint>? uids,
+        SpecialFolder? dstSpecial, string? dstFolderFullPath, CancellationToken ct = default);
 
     /// <summary>Move a message to a destination folder by full path.</summary>
     Task<Result<bool>> MoveToFolderAsync(Account account, string password,

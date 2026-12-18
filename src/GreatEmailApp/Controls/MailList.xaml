@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
+     Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 10
      Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 10: Delete all button (P1-18); rows report mouse-up for multi-select drags (P1-12).
      Middle pane — message list with grouping, filter pills, search. -->
 <UserControl x:Class="GreatEmailApp.Controls.MailList"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -110,6 +111,16 @@
                             Content="{Binding ClearAllMarksLabel}"
                             Command="{Binding ClearAllMarksCommand}"
                             Visibility="{Binding CanClearAllMarks, Converter={StaticResource BoolVis}}" />
+                    <!-- Delete all (P1-18): every email in the open folder to Trash after a
+                         confirm; reads "Empty Trash" in Trash (permanent, warns first). -->
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
+                            Padding="8,3" FontSize="11" Margin="0,0,4,0"
+                            Content="{Binding DeleteAllLabel}"
+                            AutomationProperties.Name="Move every message in this folder to Trash"
+                            ToolTip="Move every email in this folder to Trash"
+                            Command="{Binding DeleteAllInFolderCommand}"
+                            CommandParameter="{Binding SelectedFolder}"
+                            Visibility="{Binding CanDeleteAll, Converter={StaticResource BoolVis}}" />
                     <!-- Bulk mark read: every unread message in the open folder, on
                          the server, in one command. Shown while the folder has unread mail. -->
                     <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
@@ -199,6 +210,7 @@
                                 <Border x:Name="Row" CornerRadius="6"
                                         Margin="6,1" Padding="0"
                                         MouseLeftButtonDown="Row_Click"
+                                        MouseLeftButtonUp="Row_MouseUp"
                                         PreviewMouseLeftButtonDown="Row_DragStart"
                                         MouseMove="Row_DragMove"
                                         PreviewMouseRightButtonDown="Row_RightClick"

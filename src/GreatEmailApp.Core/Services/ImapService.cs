@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 13
+// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 14
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 14: MoveManyAsync — selection / whole-folder moves over one connection (P1-12, P1-18).
 // Rev 13: FetchBodiesAsync — prefetch bodies over one connection for instant preview (P1-17).
 // Rev 12: no Sent copy where the server saves its own (Gmail, Outlook.com / Microsoft 365);
 //         server search skips Gmail's All Mail / Starred / Important copies of a hit
@@ -281,6 +282,53 @@ public sealed class ImapService : IImapService
             return Result.Ok(changed);
         }
         catch (Exception ex) { return Result.Fail<int>(SanitizeError(ex), ex); }
+    }
+
+    public async Task<Result<(int Moved, string Destination)>> MoveManyAsync(
+        Account account, string password, string srcFolderFullPath, IReadOnlyList<uint>? uids,
+        Models.SpecialFolder? dstSpecial, string? dstFolderFullPath, CancellationToken ct = default)
+    {
+        try
+        {
+            using var client = new ImapClient();
+            await ConnectAndAuthenticateAsync(client, account, password, ct);
+
+            IMailFolder? dst = null;
+            if (dstSpecial is { } special)
+            {
+                dst = TryGetSpecial(client, special) ?? await FindByNameAsync(client, special, ct);
+                if (dst is null) return Result.Fail<(int, string)>($"No {special} folder found on this account.");
+            }
+            else if (!string.IsNullOrEmpty(dstFolderFullPath))
+            {
+                dst = await GetFolderByPathAsync(client, dstFolderFullPath, ct);
+                if (dst is null) return Result.Fail<(int, string)>($"Destination folder not found: {dstFolderFullPath}");
+            }
+            else return Result.Fail<(int, string)>("No destination folder given.");
+
+            var src = await GetFolderByPathAsync(client, srcFolderFullPath, ct);
+            if (src is null) return Result.Fail<(int, string)>($"Source folder not found: {srcFolderFullPath}");
+            if (string.Equals(src.FullName, dst.FullName, StringComparison.Ordinal))
+                return Result.Ok((0, dst.FullName));
+
+            await src.OpenAsync(FolderAccess.ReadWrite, ct);
+            IList<UniqueId> all = uids is null
+                ? await src.SearchAsync(SearchQuery.All, ct)
+                : uids.Select(u => new UniqueId(u)).ToList();
+
+            // NOTE: batches of 500 per rulebook §19 (bulk IMAP moves); one huge
+            // UID set can time out on cPanel/Dovecot.
+            int moved = 0;
+            foreach (var batch in all.Chunk(500))
+            {
+                ct.ThrowIfCancellationRequested();
+                await src.MoveToAsync(batch, dst, ct);
+                moved += batch.Length;
+            }
+            await client.DisconnectAsync(true, ct);
+            return Result.Ok((moved, dst.FullName));
+        }
+        catch (Exception ex) { return Result.Fail<(int, string)>(SanitizeError(ex), ex); }
     }
 
     public async Task<Result<bool>> MoveToFolderAsync(
