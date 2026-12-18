@@ -1,5 +1,5 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 7
+**Version:** 1.0 · Revision 8
 **Updated:** 2026-12-17
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
@@ -540,3 +540,6 @@ Any deviation from §18 needs an entry in the Decision Log of `roadmap.md` plus 
 | 2026-12-03 | Break it once to trust a test | After writing tests for a fix, revert the fix for one run and confirm they fail (done for the contains-list and rules-then-spam fixes), then restore it. A suite that passes first time proves nothing until it has failed. |
 | 2026-12-03 | Account fields have two DTOs | A new `Account` property only persists and syncs if it is added to BOTH `JsonAccountStore.AccountDto` and `FirestoreSyncService.SyncAccountDto`, as an optional trailing parameter (`= null`) so older files and cloud docs still load. An older build that saves accounts drops the field — ship to every PC together. |
 | 2026-12-03 | Dry-run before automated bulk deletes | Before turning on anything that deletes permanently in bulk (the spam-folder sweep), run a read-only dry run against the real mailboxes, show the owner the count and samples, and wait for their OK before the build that does it runs. The first sweep removed ~180 messages; the dry run confirmed all were spam. |
+| 2026-12-04 | Moves the app makes must refresh what it shows | Rules and the spam filter move mail on the server, so anything the UI read once (folder unread counts) goes stale. Raise an event after a move (`IRulesEngine.MailMoved`) and refresh from the server, debounced. A collapsed folder's badge must include its subfolders, or filed mail hides (FIX-2026-12-04-003). Other clients (other PC, Roundcube) only see a move on their own next refresh — that's expected, not a delivery delay. |
+| 2026-12-04 | OAuth tokens never go in Credential Manager | Its blob cap is 2,560 bytes; a Microsoft refresh token is larger. Keep refresh tokens in a DPAPI file per account (`mail-tokens/{id}.dat`), access tokens in memory, and put only a marker (`oauth:microsoft`) in Credential Manager so every existing "has credentials?" check keeps working. A sign-in can't move between PCs; the vault restores only the marker, so check for the token file too. |
+| 2026-12-04 | Make background mail work traceable | When mail "takes minutes" to land, the server headers (`Received`, IMAP INTERNALDATE) show delivery time; the rest is client-side. `ActivityLog` (`logs/activity.log`) records each poll and rule action with timings — read it before guessing. A move keeps the original INTERNALDATE, so the server alone can't say when a rule acted. |

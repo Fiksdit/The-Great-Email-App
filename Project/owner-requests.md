@@ -18,6 +18,8 @@ These apply on every PC. If Claude's memory on a PC says something different, th
 6. **A screenshot James mentions** is in `C:\Users\jreed\OneDrive\Pictures\Screenshots`; read the newest few.
 7. **Ship test builds as real GitHub releases**, not zips to unzip by hand. Pam and Tami are testers; they update from Settings › About only when it's easy, and each one still chooses whether to install. Publish once the build and tests pass; don't hold a release back for James to test from a local zip first.
 7. **Never show the "How is Claude doing this session?" survey.** It's off in this repo's `.claude/settings.json`; on each PC, preflight Step 00 also turns it off in `~/.claude/settings.json`.
+8. **Do mid-task requests in the same session.** Don't offer to start a new session for something James raises while work is going on ("why would we start a new session to fix what is displaying wrong in our app?", 2026-12-04).
+9. **Let the app's own filter decide what is spam.** For a spam clean-up, run the real filter and move what it flags; don't hand-pick messages ("just let the filter do its job", 2026-12-04).
 
 Add a line when James states a new preference; change one only when James changes it.
 
@@ -74,3 +76,43 @@ Then, asked whether to cover his other PCs too: "Yes, all PCs".
 > James: "im guessing the last one is the ability to hold ctrl and shift to select multiple items like other things in windows do, the slow loading is when the email is clicked on and loading in the preview window, so maybe more caching of new items that have arrived, or items listed in the window, so that if they are clicked on they load quicker. i am sure you have ideas"
 
 - **Went to:** roadmap P1-17 (fast preview), P1-7 (refresh / IDLE), P1-18 (Delete all), P1-12 (multi-select).
+
+### 2026-12-04 — Obvious spam left in the Inbox (added at EOD 2026-12-17)
+> "first we need to do the spam analyzer, as some very obvious spam is sitting in my inbox, which both this app and outlook apparently missed"
+
+> "...does it even come close to matching the company norton on that email? ... most email at least contains the sending companies name in the email address, also most emails addressed to generic names such as jreed or sir, are spam, all addressed to jreed would be spam, as that is not my name..."
+
+> "...we will keep running the spam on the inbox until i don't see any spam in it, and like you said yesterday, we will hit outlook's spam folder as well" / "just let the filter do its job, so if the filter is going to move them and not you then yes move the spam"
+
+- **Went to:** `1ab1974` (sender-vs-address, "Hi jreed", "Dear Customer", brand billing, HTML-cleaned previews); one Inbox pass with the real filter (27 moved); roadmap P1-16. Outlook's spam folder pass: not done that day.
+
+### 2026-12-04 — Dark mode text
+> "in dark mode the page is not displaying correctly, if you look at the daily report email from today in jreed@fiksdit.com you will see the words are still black and not white." / "it displays fine in outlook, so it is our app"
+
+- **Went to:** FIX-2026-12-04-001, `1ab1974`.
+
+### 2026-12-04 — Drag and drop, mark read, sharing
+> "we need to add in the ability to drag and drop emails from the list view to a folder"
+
+> "...outlook has a delay option of where you have to stay 1-5 seconds or instant, we need that option eventually, but for now i need it to be instant ... and we need a way to bulk mark files as read"
+
+> "I want to share this software with someone to have them try it, what do i need to share with them so they can install it themselves all in one go like a normal .msi file or .exe file"
+
+- **Went to:** P1-4b; FIX-2026-12-04-002 (Mark all read, delay default 0; the delay setting already exists in Settings); sharing answered in chat (GitHub release zip + .NET 8 Desktop Runtime; a one-file installer is not built).
+
+### 2026-12-04 — Gmail and Hotmail
+> "i know gmail can't be checked by outlook anymore is there anyway we can make this app check gmail or hotmail?" → "Yes, start it" → "Yes, build it"
+
+- **Went to:** roadmap P3-4, `8abaa72`.
+
+### 2026-12-04 — No automatic permanent deletes for now
+> "on the auto deleting side, let's turn that off for now, and have it send those to the trash instead, just to be safe about emails i am currently not getting"
+
+- **Went to:** roadmap P2-1g, `8abaa72`; [needs-testing.md](needs-testing.md) question 2. Follow-up: James found the missing Brevo mail was an InMotion allow-list filter set to stop processing.
+
+### 2026-12-04 — Trace slow filing; missing badge
+> "Yes, add the log" (a log of what rules move, and when)
+
+> "all of cheryls emails ... are showing as priority and unread, but there is no badge showing i have emails from her"
+
+- **Went to:** ActivityLog (`8abaa72`); FIX-2026-12-04-003 (`4685e77`). James confirmed the badge shows.
