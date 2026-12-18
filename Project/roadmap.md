@@ -266,6 +266,9 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 - **Easier to resize the panes.** The dividers between the folder list, the email list and the reading pane are much easier to grab, light up when you're on them, and the app now remembers where you left them.
 - **Settings › Appearance** has more choices: **color palettes** (Default is the look you know), an accent color that can **follow Windows**, **Density** for tighter or roomier email rows (this setting did nothing before), and **Email text size**. The zoom slider at the bottom right now zooms the email too. **System** theme now switches as soon as Windows does.
 
+**Fixed**
+- The Theme and Density buttons in Settings now show which one is chosen.
+
 ### v0.16.0 — 2026-12-17
 **What's new**
 - **Select several emails** the usual Windows way: **Ctrl+click** to pick them one by one, **Shift+click** for everything between two emails, **Ctrl+A** for the whole list. Delete, Archive, Junk, Mark as spam, Not spam, Move to and dragging onto a folder then act on all of them. Only emails you can see count: if the Unread filter or a search is hiding some, they're left alone.
