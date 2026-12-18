@@ -134,6 +134,47 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-04-003 — Unread badges didn't update after rules filed mail into a folder
+
+**Area:** `Rules/RulesEngine.cs` · `Rules/IRulesEngine.cs` · `MainViewModel` · `FolderViewModel` · `Controls/Sidebar.xaml`
+**Status:** ✅ Fixed — owner confirmed on screen 2026-12-04
+**Priority:** P2
+
+**Symptom**
+- Cheryl Buist's emails (held up at InMotion, then delivered) were filed by the "Federated: Cheryl Buist" rule, marked priority and unread, but no unread badge showed. The server said the folder had 4 unread.
+
+**Replicate**
+1. Have a rule that moves mail from a sender into a subfolder (e.g. Federated › Cheryl Buist), with the parent folder collapsed.
+2. Receive unread mail that the rule moves → no badge on the folder or its parent until restart.
+
+**Root cause**
+- Sidebar unread counts were read only once, from the folder list loaded at startup. Rule moves change counts on the server, but nothing refreshed them.
+- A collapsed parent's badge showed only its own unread, so a subfolder's unread mail was invisible while subfolders start collapsed.
+
+**Tried**
+- Nothing — found on first look (server STATUS: 4 unread; app showed none).
+
+**Fix**
+- `IRulesEngine.MailMoved` (account, source, destinations), raised after a run that moved mail. `MainViewModel` re-reads that account's folder counts from the server 2 s later (debounced per account) and updates changed badges.
+- `FolderViewModel.BadgeCount`: a collapsed folder's chip adds its hidden subfolders' unread (Junk subfolders only when the Junk badge setting is on), with a tooltip saying how many are in subfolders. Changes bubble to ancestors. Mark all read still uses the folder's own count.
+- Not covered: moves made by the app on another PC update this PC's badges only on restart or its own next rule move.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Rules/IRulesEngine.cs` (Rev 6)
+- `src/GreatEmailApp.Core/Rules/RulesEngine.cs` (Rev 11)
+- `src/GreatEmailApp/ViewModels/MainViewModel.cs` (Rev 22)
+- `src/GreatEmailApp/ViewModels/FolderViewModel.cs` (Rev 5)
+- `src/GreatEmailApp/Controls/Sidebar.xaml` (Rev 10)
+- `tests/GreatEmailApp.Tests/RulesThenSpamTests.cs` (MailMoved tests)
+
+**Rulebook**
+- §19 2026-12-04 "Moves the app makes must refresh what it shows".
+
+**Session:** 2026-12-04
+**Commit:** 4685e77 (committed 2026-12-17 as a 12/4 straggler)
+
+---
+
 ## FIX-2026-12-04-002 — "Mark all as read" was slow and skipped mail past the newest 200
 
 **Area:** `Services/ImapService.cs` · `Services/IImapService.cs` · `MainViewModel` · `Controls/MailList.xaml`
@@ -169,7 +210,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - None.
 
 **Session:** 2026-12-04
-**Commit:** (this commit)
+**Commit:** 1ab1974
 
 ---
 
@@ -206,7 +247,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - None.
 
 **Session:** 2026-12-04
-**Commit:** (this commit)
+**Commit:** 1ab1974
 
 ---
 

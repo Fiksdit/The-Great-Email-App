@@ -1,6 +1,6 @@
 # Needs James — tests and answers
 
-**Updated:** 2026-12-17
+**Updated:** 2026-12-17 (EOD for 2026-12-04 session)
 
 The one list of finished work that only James can check or do, and questions only James can answer. Passing automated tests doesn't take an item off this list.
 
@@ -20,7 +20,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 1 | Both PCs on v0.14.0 or later | Settings › About on each PC (v0.14.0 came out 2026-12-04) | Both show 0.14.0 or later. An older version drops the signature settings when it syncs | v0.14.0 | 2026-12-03 |
 | 2 | Signatures | Add one in Settings › Accounts, start a new email, then reply to one | It shows in the new email, and above the quoted text in the reply | v0.14.0 | 2026-12-03 |
 | 3 | Spam stats and Sent list | After a day of mail, open Settings › Spam stats, then the Sent folder | The numbers look reasonable, and Sent rows show "To:" and the recipient | v0.14.0 | 2026-12-03 |
-| 4 | Changes made after v0.14.0 | Needs the next release or a dev build. Try: a message with dark text in dark mode, dragging a message to a folder, Mark all as read, unread counts after rules move mail, and sending a message | Dark text is readable, the drag moves the message, the counts match, and sent mail lands in the same Sent folder Outlook uses | FIX-2026-12-04-001, -002; FIX-2026-12-17-001 | 2026-12-04 |
+| 4 | Changes made after v0.14.0 | On v0.15.0 or later, try: a message with dark text in dark mode, dragging a message to a folder, Mark all as read, and sending a message. (Unread counts after rules move mail: **passed 2026-12-04**, Cheryl Buist folder) | Dark text is readable, the drag moves the message, the counts match, and sent mail lands in the same Sent folder Outlook uses | FIX-2026-12-04-001, -002, -003; FIX-2026-12-17-001 | 2026-12-04 |
 | 6 | Tami trying the app on her PC (`TAMISOFFICE`) | Tami runs v0.14.0 from the release zip on her Desktop with her fiksdit.com account. Ask her how it went after a few days. Smart App Control was turned off on that PC 2026-12-17 so the app could start | Her mail loads, she can send and reply, and it hasn't crashed | preflight Step 00 | 2026-12-17 |
 | 7 | Next release signs every file | On your dev PC, cut the next release with the new `scripts/release.ps1` (steps in `Project/release-process.md`), then run it on a PC with Smart App Control on | `release.ps1` ends with "every .exe / .dll is validly signed" (**done 2026-12-17 for a re-signed v0.14.0, 24/24 Valid**), and the app starts with Smart App Control on (**still to do**, on a PC that still has it on) | FIX-2026-12-17-002 | 2026-12-17 |
 | 9 | Gmail and Hotmail: sent mail and search | **Sign-in works** (James, 2026-12-17): Pam signed in to Hotmail and Gmail, Tami to Gmail; Google's "not verified" warning is expected. Still to check: send a test email from each, it shows **once** in Sent; a server search on Gmail lists each email once | Both | FIX-2026-12-17-003 | 2026-12-04 |
@@ -36,3 +36,4 @@ Each one has a recommendation; "go with your recommendations" settles them all.
 | # | Question | Recommendation | Since |
 |---|----------|----------------|-------|
 | 1 | Heartland Lenders ("LOC Status") and Delta Dental mail goes to spam. Is it real mail you want? | If you do business with them, press **Not spam** on one of each and the filter learns. Otherwise leave it | 2026-12-03 |
+| 2 | Turn "Delete permanently" back on? Since 2026-12-04 those rules ("Delete junk domain extensions") and the spam-folder sweep move mail to Trash instead. The Brevo problem that prompted it was the InMotion allow-list filter, not the app | Leave it paused a little longer and empty Trash yourself now and then; say "turn permanent delete back on" when you're comfortable (roadmap P2-1g) | 2026-12-04 |
