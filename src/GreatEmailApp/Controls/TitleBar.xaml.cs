@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/Controls/TitleBar.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-11-21 | Rev: 7
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 8: a failed search says so (it showed "No matches."); "Search the server"
+//        row runs the mail list's server search for the same words.
 
 using System;
 using System.Linq;
@@ -424,6 +426,10 @@ public partial class TitleBar : UserControl
 
         var hits = (result is Result<System.Collections.Generic.List<SearchHit>>.Ok ok)
             ? ok.Value : new System.Collections.Generic.List<SearchHit>();
+        ResultsEmpty.Text = result is Result<System.Collections.Generic.List<SearchHit>>.Fail fail
+            ? fail.Error
+            : "No matches in the mail the app has saved.";
+        ServerSearchText.Text = $"Search the server for \u201C{query.Trim()}\u201D \u2192";
 
         ResultsList.ItemsSource = hits;
         ResultsEmpty.Visibility = hits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -470,6 +476,23 @@ public partial class TitleBar : UserControl
     }
 
     private void ResultsList_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => ActivateSelected();
+
+    /// <summary>
+    /// Hand the words to the mail list's "Search server" (IMAP search across
+    /// every folder of the account being viewed), which shows the results in
+    /// the list. Clearing the list's search box goes back to the folder.
+    /// </summary>
+    private void ServerSearch_Click(object sender, RoutedEventArgs e)
+    {
+        var query = SearchBox.Text.Trim();
+        if (query.Length == 0) return;
+        ResultsPopup.IsOpen = false;
+        SearchBox.Text = "";
+        if (Window.GetWindow(this)?.DataContext is not MainViewModel mvm) return;
+        mvm.SearchText = query;
+        if (mvm.SearchServerCommand.CanExecute(null))
+            mvm.SearchServerCommand.Execute(null);
+    }
 
     private void SearchBox_LostFocus(object sender, RoutedEventArgs e)
     {

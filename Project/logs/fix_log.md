@@ -4,6 +4,36 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-18-002 — Title-bar search: typed text cut off, and every search said "No matches."
+
+**Area:** `Controls/TitleBar.xaml(.cs)` · search box; `Search/SqliteMessageCache.cs`
+**Status:** ✅ Fixed in code and tests; repair checked against a copy of the real damaged file. On-screen check pending
+**Priority:** P1
+
+**Symptom:** (James, ALNW, v0.14.0) Typing "test" in the top search box cut the word off on the right, and the results said "No matches." for anything.
+
+**Replicate:**
+1. Click the top search box and type a word.
+2. The box shrinks to the typed text; results say "No matches.".
+
+**Root cause:**
+1. Clipping: the search Grid was `HorizontalAlignment="Center"`, so it sized to its content. With the placeholder hidden, it shrank to the typed text.
+2. No results: `%LOCALAPPDATA%\GreatEmailApp\cache.db` on ALNW was damaged (`PRAGMA quick_check` → "*** in database main ***"; `SELECT count(*) FROM messages` → "database disk image is malformed"). Every search threw, and `RunSearch` showed a failed search as "No matches.". The cause of the damage is unknown: no log of it. A process kill can't do this to a WAL database, so suspect a disk or OS-level write problem. Shared-cache mode was also on, which SQLite advises against.
+
+**Tried:** first fix: InitAsync check. In the app it didn't seem to run, because the debug build handed off to the already-running installed copy (single-instance guard). The logic was confirmed on a copy of the real file: quick_check flagged it, the cache was rebuilt, and search returned Ok.
+
+**Fix:**
+- Search box set to Stretch, capped at 540.
+- A failed search shows its reason.
+- The popup always offers "Search the server for …", which runs the mail list's IMAP search.
+- `SqliteMessageCache.InitAsync` runs quick_check. On damage, or on a corruption error during search (SQLITE_CORRUPT / NOTADB), it moves `cache.db` (and -wal / -shm) to `cache.db.damaged` and makes a fresh cache. Mail is not lost; the cache refills as folders open.
+- Shared-cache mode dropped.
+
+**Files changed:** `Controls/TitleBar.xaml` (Rev 7), `Controls/TitleBar.xaml.cs` (Rev 8), `GreatEmailApp.Core/Search/SqliteMessageCache.cs` (Rev 6), `tests/.../CacheRepairTests.cs` (new, 3 tests)
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-18-001 — Settings › Appearance: Theme and Density buttons never showed the current choice
 
 **Area:** `Converters/Converters.cs` · `StringEqualsToBoolConverter`, `StringEqualsToVisibilityConverter`

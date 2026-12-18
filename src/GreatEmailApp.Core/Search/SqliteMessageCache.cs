@@ -1,6 +1,11 @@
 // FILE: src/GreatEmailApp.Core/Search/SqliteMessageCache.cs
-// Created: 2026-04-30 | Revised: 2026-12-17 | Rev: 5
+// Created: 2026-04-30 | Revised: 2026-12-18 | Rev: 6
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 6: self-repair (FIX-2026-12-18-002). A damaged cache.db made every search
+//        fail silently. InitAsync runs quick_check and, like SearchAsync on a
+//        corruption error, moves the damaged file aside and starts a fresh one —
+//        it's only a cache; the mail server has everything. Dropped shared-cache
+//        mode (SQLite recommends against it).
 // Rev 5: message_bodies — saved plain + HTML bodies for instant preview (P1-17).
 //        A separate table, so big HTML never goes through the FTS triggers;
 //        a trigger drops a body when its envelope row is deleted (prune/move).
@@ -26,6 +31,9 @@ namespace GreatEmailApp.Core.Search;
 
 public sealed class SqliteMessageCache : IMessageCache
 {
+    public const string SearchIndexRebuiltMessage =
+        "The saved copy of your mail was damaged, so it has been reset. Search fills up again as you open folders. Until then, search the server below.";
+
     private readonly string _connStr;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
 
@@ -33,15 +41,93 @@ public sealed class SqliteMessageCache : IMessageCache
     public SqliteMessageCache(string? dbPath = null)
     {
         AppPaths.EnsureRoot();
+        _dbPath = dbPath ?? AppPaths.CacheDb;
         _connStr = new SqliteConnectionStringBuilder
         {
-            DataSource = dbPath ?? AppPaths.CacheDb,
+            DataSource = _dbPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
         }.ToString();
     }
 
+    private readonly string _dbPath;
+
+    /// <summary>When the cache was last found damaged and replaced (null = never, this run).</summary>
+    public DateTimeOffset? RebuiltAt { get; private set; }
+
     public async Task InitAsync(CancellationToken ct = default)
+    {
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!await IsHealthyAsync(ct).ConfigureAwait(false))
+                MoveDamagedFilesAside();
+            await CreateSchemaAsync(ct).ConfigureAwait(false);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    // --- Damage detection / repair ---------------------------------------- //
+
+    /// <summary>SQLITE_CORRUPT (11) or SQLITE_NOTADB (26).</summary>
+    internal static bool IsCorruption(Exception ex) =>
+        ex is SqliteException se && (se.SqliteErrorCode == 11 || se.SqliteErrorCode == 26);
+
+    private async Task<bool> IsHealthyAsync(CancellationToken ct)
+    {
+        if (!File.Exists(_dbPath)) return true;
+        try
+        {
+            await using var conn = new SqliteConnection(_connStr);
+            await conn.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA quick_check;";
+            var first = (await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false)) as string;
+            return string.Equals(first, "ok", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (IsCorruption(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Move cache.db (+ -wal / -shm) to cache.db.damaged so a fresh one is made.
+    /// Keeps the last damaged copy for diagnosis; an older one is replaced.
+    /// Caller holds _writeGate.
+    /// </summary>
+    private void MoveDamagedFilesAside()
+    {
+        SqliteConnection.ClearAllPools();
+        foreach (var suffix in new[] { "", "-wal", "-shm" })
+        {
+            var src = _dbPath + suffix;
+            if (!File.Exists(src)) continue;
+            var dst = _dbPath + ".damaged" + suffix;
+            try
+            {
+                File.Copy(src, dst, overwrite: true);
+                File.Delete(src);
+            }
+            catch (IOException) { /* best effort; a locked -shm is recreated anyway */ }
+        }
+        RebuiltAt = DateTimeOffset.Now;
+    }
+
+    /// <summary>Replace a damaged cache with an empty one. Takes the write gate.</summary>
+    private async Task RebuildAsync(CancellationToken ct)
+    {
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Another caller may have rebuilt it already.
+            if (await IsHealthyAsync(ct).ConfigureAwait(false)) return;
+            MoveDamagedFilesAside();
+            await CreateSchemaAsync(ct).ConfigureAwait(false);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    private async Task CreateSchemaAsync(CancellationToken ct)
     {
         await using var conn = new SqliteConnection(_connStr);
         await conn.OpenAsync(ct).ConfigureAwait(false);
@@ -533,6 +619,11 @@ public sealed class SqliteMessageCache : IMessageCache
                     SentAt:       sentAt));
             }
             return Result.Ok(hits);
+        }
+        catch (Exception ex) when (IsCorruption(ex))
+        {
+            try { await RebuildAsync(CancellationToken.None).ConfigureAwait(false); } catch { /* reported below */ }
+            return Result.Fail<List<SearchHit>>(SearchIndexRebuiltMessage, ex);
         }
         catch (Exception ex)
         {
