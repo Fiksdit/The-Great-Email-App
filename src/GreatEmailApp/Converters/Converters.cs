@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Converters/Converters.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 4
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: StringEquals converters compare value.ToString() (enum bindings were always false).
 
 using System;
 using System.Collections;
@@ -39,15 +40,25 @@ public sealed class BoolToFontWeightConverter : IValueConverter
 public sealed class StringEqualsToBoolConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => string.Equals(value as string, parameter as string, StringComparison.OrdinalIgnoreCase);
+        // value?.ToString(): enums (Theme, Density) and numbers compare by name /
+        // digits. "value as string" made every enum binding false, so the Theme
+        // and Density buttons in Settings › Appearance never showed which was chosen.
+        => string.Equals(value?.ToString(), parameter as string, StringComparison.OrdinalIgnoreCase);
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => (value is bool b && b) ? parameter ?? "" : Binding.DoNothing;
+    {
+        if (value is not bool b || !b) return Binding.DoNothing;
+        var text = parameter as string ?? "";
+        var t = Nullable.GetUnderlyingType(targetType) ?? targetType;
+        if (t.IsEnum)
+            return Enum.TryParse(t, text, ignoreCase: true, out var e) ? e! : Binding.DoNothing;
+        return text;
+    }
 }
 
 public sealed class StringEqualsToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => string.Equals(value as string, parameter as string, StringComparison.OrdinalIgnoreCase)
+        => string.Equals(value?.ToString(), parameter as string, StringComparison.OrdinalIgnoreCase)
             ? Visibility.Visible : Visibility.Collapsed;
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => throw new NotImplementedException();

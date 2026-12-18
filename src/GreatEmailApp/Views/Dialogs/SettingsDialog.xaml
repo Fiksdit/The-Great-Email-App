@@ -12,7 +12,7 @@
         xmlns:m="clr-namespace:GreatEmailApp.Core.Models;assembly=GreatEmailApp.Core"
         xmlns:conv="clr-namespace:GreatEmailApp.Converters"
         Title="Settings"
-        Height="560" Width="780"
+        Height="620" Width="780"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{DynamicResource AppBackgroundBrush}"
@@ -64,7 +64,8 @@
         <Style x:Key="RowDescription" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource TertiaryTextBrush}" />
-            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Margin" Value="0,2,12,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="20" />
@@ -917,7 +918,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource RowLabel}" Text="Theme" />
-                                    <TextBlock Style="{StaticResource RowDescription}" Text="System follows Windows, even when Windows switches while the app is open." />
+                                    <TextBlock Style="{StaticResource RowDescription}" Text="System follows Windows, even while the app is open." />
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="{DynamicResource ChipBackgroundBrush}"
                                         CornerRadius="6" Padding="2" VerticalAlignment="Center">
@@ -1011,7 +1012,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource RowLabel}" Text="Accent color" />
-                                    <TextBlock Style="{StaticResource RowDescription}" Text="Buttons, selection, links. The ringed swatch on the right follows Windows." />
+                                    <TextBlock Style="{StaticResource RowDescription}" Text="Buttons, selection, links. The last one follows Windows." />
                                 </StackPanel>
                                 <ItemsControl Grid.Column="1" ItemsSource="{Binding Accents}" VerticalAlignment="Center">
                                     <ItemsControl.ItemsPanel>

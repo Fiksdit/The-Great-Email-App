@@ -4,6 +4,29 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-18-001 — Settings › Appearance: Theme and Density buttons never showed the current choice
+
+**Area:** `Converters/Converters.cs` · `StringEqualsToBoolConverter`, `StringEqualsToVisibilityConverter`
+**Status:** ✅ Fixed (checked on screen 2026-12-18, Debug build on ALNW)
+**Priority:** P3
+
+**Symptom:** In Settings › Appearance none of Light / Dark / System, and none of Compact / Cozy / Comfortable, was highlighted, so you couldn't tell which was on. Found while checking v0.17.0 on screen.
+
+**Replicate:**
+1. Open Settings › Appearance.
+2. Before the fix: no Theme or Density button is highlighted.
+
+**Root cause:** The converters compared `value as string` with the parameter. Theme and Density are enums, so `as string` gave null and the comparison was always false. String bindings (ActiveTab, Filter) worked, which hid it.
+
+**Tried:** nothing — fixed on first attempt.
+
+**Fix:** compare `value?.ToString()`; ConvertBack parses the parameter into the enum when the target is an enum.
+
+**Files changed:** `src/GreatEmailApp/Converters/Converters.cs` (Rev 5)
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-17-004 — Pam's fiksdit account listed twice; Add Account allowed the same address twice
 
 **Area:** Add Account dialog (`AddAccountDialog.xaml.cs` · `Save_Click`)
