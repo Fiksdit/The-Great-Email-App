@@ -1,7 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Models/AppSettings.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 4
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // Rev 4: MarkReadDelaySeconds defaults to 0 (mark read immediately).
+// Rev 5: Palette (Settings › Appearance colour palette); Accent may be "windows".
 
 namespace GreatEmailApp.Core.Models;
 
@@ -28,7 +29,10 @@ public enum DensityMode
 public sealed class AppSettings
 {
     public AppTheme Theme { get; set; } = AppTheme.Dark;
+    /// <summary>Accent hex, or "windows" to follow the Windows accent colour.</summary>
     public string Accent { get; set; } = "#3A6FF8";
+    /// <summary>Colour palette name (Appearance.Palettes). "Default" = the original design.</summary>
+    public string Palette { get; set; } = "Default";
     public RibbonStyle Ribbon { get; set; } = RibbonStyle.Simplified;
     public DensityMode Density { get; set; } = DensityMode.Cozy;
 
@@ -90,6 +94,7 @@ public sealed class AppSettings
         // Appearance
         Theme         = other.Theme;
         Accent        = other.Accent;
+        Palette       = string.IsNullOrEmpty(other.Palette) ? "Default" : other.Palette;
         Ribbon        = other.Ribbon;
         Density       = other.Density;
 

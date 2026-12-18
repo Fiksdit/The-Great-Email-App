@@ -1,6 +1,8 @@
 <!-- FILE: src/GreatEmailApp/Views/Dialogs/SettingsDialog.xaml
-     Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 7
+     Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 8
      Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 8: Appearance — colour palette cards, accent swatches show the selected
+     one + a Windows accent swatch, email text size.
      Settings modal. Left rail of tabs, content swaps via Visibility binding.
      All edits write through to App.Settings + are persisted on Close. -->
 <Window x:Class="GreatEmailApp.Views.Dialogs.SettingsDialog"
@@ -915,7 +917,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource RowLabel}" Text="Theme" />
-                                    <TextBlock Style="{StaticResource RowDescription}" Text="Match Windows or pick manually." />
+                                    <TextBlock Style="{StaticResource RowDescription}" Text="System follows Windows, even when Windows switches while the app is open." />
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="{DynamicResource ChipBackgroundBrush}"
                                         CornerRadius="6" Padding="2" VerticalAlignment="Center">
@@ -934,6 +936,73 @@
                             </Grid>
                         </Border>
 
+                        <!-- Colour palette: accent + a faint tint on the backgrounds. Default = the original design. -->
+                        <Border Style="{StaticResource SettingsRow}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Color palette" />
+                                <TextBlock Style="{StaticResource RowDescription}"
+                                           Text="Sets the accent color and gives the backgrounds a light tint. Default is the original look." />
+                                <ItemsControl ItemsSource="{Binding Palettes}" Margin="0,10,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Margin="0,0,8,8" Cursor="Hand" Tag="{Binding Name}"
+                                                    Click="Palette_Click" ToolTip="{Binding Name}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <StackPanel>
+                                                            <Border x:Name="Frame" Width="84" Height="52" CornerRadius="7"
+                                                                    BorderThickness="2" BorderBrush="Transparent" Padding="1">
+                                                                <Border CornerRadius="5" ClipToBounds="True"
+                                                                        BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="24" />
+                                                                            <ColumnDefinition Width="*" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <Border Grid.Column="0" CornerRadius="4,0,0,4"
+                                                                                Background="{Binding SideHex, Converter={StaticResource HexBrush}}" />
+                                                                        <Border Grid.Column="1" CornerRadius="0,4,4,0"
+                                                                                Background="{Binding PaneHex, Converter={StaticResource HexBrush}}">
+                                                                            <StackPanel Margin="7,8,7,0">
+                                                                                <Border Height="6" CornerRadius="3" Width="34" HorizontalAlignment="Left"
+                                                                                        Background="{Binding AccentHex, Converter={StaticResource HexBrush}}" />
+                                                                                <Border Height="4" CornerRadius="2" Margin="0,6,0,0"
+                                                                                        Background="{DynamicResource ChipBackgroundBrush}" />
+                                                                                <Border Height="4" CornerRadius="2" Margin="0,4,10,0"
+                                                                                        Background="{DynamicResource ChipBackgroundBrush}" />
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </Border>
+                                                            <TextBlock x:Name="Label" Text="{Binding Name}" FontSize="11" Margin="0,4,0,0"
+                                                                       HorizontalAlignment="Center"
+                                                                       Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                        </StackPanel>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                                                            </DataTrigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource SettingsRow}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -942,7 +1011,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource RowLabel}" Text="Accent color" />
-                                    <TextBlock Style="{StaticResource RowDescription}" Text="Buttons, selection, links." />
+                                    <TextBlock Style="{StaticResource RowDescription}" Text="Buttons, selection, links. The ringed swatch on the right follows Windows." />
                                 </StackPanel>
                                 <ItemsControl Grid.Column="1" ItemsSource="{Binding Accents}" VerticalAlignment="Center">
                                     <ItemsControl.ItemsPanel>
@@ -952,16 +1021,31 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Width="26" Height="26" Margin="0,0,6,0"
-                                                    BorderThickness="2" BorderBrush="Transparent"
-                                                    Background="{Binding Converter={StaticResource HexBrush}}"
-                                                    Click="Accent_Click" Tag="{Binding}" Cursor="Hand">
+                                            <Button Width="30" Height="30" Margin="0,0,2,0"
+                                                    Background="{Binding PreviewHex, Converter={StaticResource HexBrush}}"
+                                                    ToolTip="{Binding Name}"
+                                                    Click="Accent_Click" Tag="{Binding Value}" Cursor="Hand">
                                                 <Button.Template>
                                                     <ControlTemplate TargetType="Button">
-                                                        <Border CornerRadius="13"
-                                                                Background="{TemplateBinding Background}"
-                                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="{TemplateBinding BorderThickness}" />
+                                                        <Grid>
+                                                            <!-- Selection ring sits outside the dot -->
+                                                            <Ellipse x:Name="Ring" Stroke="Transparent" StrokeThickness="2" />
+                                                            <Ellipse Margin="4" Fill="{TemplateBinding Background}" />
+                                                            <!-- Windows swatch: dashed inner ring marks "follows Windows" -->
+                                                            <Ellipse x:Name="WinMark" Margin="7" Stroke="White" StrokeThickness="1.2"
+                                                                     StrokeDashArray="2 1.5" Visibility="Collapsed" />
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource BorderStrongBrush}" />
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource PrimaryTextBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsWindows}" Value="True">
+                                                                <Setter TargetName="WinMark" Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </ControlTemplate.Triggers>
                                                     </ControlTemplate>
                                                 </Button.Template>
                                             </Button>
@@ -993,6 +1077,37 @@
                                         <RadioButton Style="{StaticResource SegBtn}" Content="Comfortable" GroupName="Density"
                                                      IsChecked="{Binding Density, Converter={StaticResource StrEqBool}, ConverterParameter=Comfortable}"
                                                      Click="Density_Click" Tag="Comfortable" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingsRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource RowLabel}" Text="Email text size" />
+                                    <TextBlock Style="{StaticResource RowDescription}" TextWrapping="Wrap"
+                                               Text="Zooms the email you're reading. Same as the slider at the bottom right, or Ctrl + mouse wheel over an email." />
+                                </StackPanel>
+                                <Border Grid.Column="1" Background="{DynamicResource ChipBackgroundBrush}" Margin="12,0,0,0"
+                                        CornerRadius="6" Padding="2" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Style="{StaticResource SegBtn}" Content="Smaller" GroupName="EmailSize"
+                                                     IsChecked="{Binding EmailTextSize, Mode=OneWay, Converter={StaticResource StrEqBool}, ConverterParameter=90}"
+                                                     Click="EmailSize_Click" Tag="90" />
+                                        <RadioButton Style="{StaticResource SegBtn}" Content="Default" GroupName="EmailSize"
+                                                     IsChecked="{Binding EmailTextSize, Mode=OneWay, Converter={StaticResource StrEqBool}, ConverterParameter=100}"
+                                                     Click="EmailSize_Click" Tag="100" />
+                                        <RadioButton Style="{StaticResource SegBtn}" Content="Larger" GroupName="EmailSize"
+                                                     IsChecked="{Binding EmailTextSize, Mode=OneWay, Converter={StaticResource StrEqBool}, ConverterParameter=120}"
+                                                     Click="EmailSize_Click" Tag="120" />
+                                        <RadioButton Style="{StaticResource SegBtn}" Content="Largest" GroupName="EmailSize"
+                                                     IsChecked="{Binding EmailTextSize, Mode=OneWay, Converter={StaticResource StrEqBool}, ConverterParameter=140}"
+                                                     Click="EmailSize_Click" Tag="140" />
                                     </StackPanel>
                                 </Border>
                             </Grid>

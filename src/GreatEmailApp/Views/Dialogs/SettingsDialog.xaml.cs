@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/SettingsDialog.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-03 | Rev: 7
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 8: Palette_Click / EmailSize_Click (Appearance); detach VM from App events on close.
 
 using System.Diagnostics;
 using System.Windows;
@@ -32,6 +33,7 @@ public partial class SettingsDialog : Window
         Closed += (_, _) =>
         {
             _vm.DetachSpamStats();       // stop live spam-stat updates
+            _vm.DetachAppEvents();       // email text size listener
             _vm.SaveAccountSignatures(); // Done or X: signature edits are kept either way
         };
     }
@@ -81,6 +83,18 @@ public partial class SettingsDialog : Window
         {
             _vm.Accent = hex;
         }
+    }
+
+    private void EmailSize_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton rb && rb.Tag is string tag && int.TryParse(tag, out var pct))
+            _vm.SetEmailTextSize(pct);
+    }
+
+    private void Palette_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string name)
+            _vm.ChoosePalette(name);
     }
 
     private void Remove_Click(object sender, RoutedEventArgs e)

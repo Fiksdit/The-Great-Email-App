@@ -1,11 +1,12 @@
 <!-- FILE: src/GreatEmailApp/MainWindow.xaml
-     Created: 2026-04-29 | Revised: 2026-05-13 | Rev: 3
-     Changed by: Claude Opus 4.7 on behalf of James Reed
+     Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 4
+     Changed by: Claude Opus 5.5 on behalf of James Reed
      Composition: TitleBar / Ribbon / [Sidebar | MailList | ReadingPane] / StatusBar.
      Splitters between sidebar and mail list, and between mail list and reading pane,
      enforce min/max widths from Tokens.xaml.
      Rev 2: Window Icon set to Resources/AppIcon.ico so the running window's
-     titlebar/taskbar/Alt-Tab use the app brand mark. -->
+     titlebar/taskbar/Alt-Tab use the app brand mark.
+     Rev 4: splitters get a 9px grab area (was 1px) and remember their position. -->
 <Window x:Class="GreatEmailApp.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -49,12 +50,49 @@
 
         <!-- 3-pane body -->
         <Grid Grid.Row="2" Background="{DynamicResource PaneBackgroundBrush}">
+            <Grid.Resources>
+                <!-- Pane splitters: a 1px line on screen, but a 9px grab area. The
+                     negative margin lets the grab area overlap 4px of each pane
+                     so the layout doesn't move; ZIndex keeps it on top. The line
+                     turns accent-coloured on hover so you can see you've got it. -->
+                <Style x:Key="PaneSplitter" TargetType="GridSplitter">
+                    <Setter Property="Width" Value="9" />
+                    <Setter Property="Margin" Value="-4,0" />
+                    <Setter Property="Panel.ZIndex" Value="10" />
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <Setter Property="ShowsPreview" Value="False" />
+                    <Setter Property="ResizeBehavior" Value="PreviousAndNext" />
+                    <Setter Property="ResizeDirection" Value="Columns" />
+                    <Setter Property="Cursor" Value="SizeWE" />
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="GridSplitter">
+                                <Border Background="Transparent">
+                                    <Rectangle x:Name="Line" Width="1" HorizontalAlignment="Center"
+                                               Fill="{DynamicResource DividerBrush}" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Line" Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                        <Setter TargetName="Line" Property="Width" Value="2" />
+                                    </Trigger>
+                                    <Trigger Property="IsDragging" Value="True">
+                                        <Setter TargetName="Line" Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                        <Setter TargetName="Line" Property="Width" Value="2" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Grid.Resources>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="264"
+                <ColumnDefinition x:Name="SidebarColumn" Width="264"
                                   MinWidth="{StaticResource SidebarMinWidth}"
                                   MaxWidth="{StaticResource SidebarMaxWidth}" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="380"
+                <ColumnDefinition x:Name="MailListColumn" Width="380"
                                   MinWidth="{StaticResource MailListMinWidth}"
                                   MaxWidth="{StaticResource MailListMaxWidth}" />
                 <ColumnDefinition Width="Auto" />
@@ -63,23 +101,13 @@
 
             <c:Sidebar Grid.Column="0" />
 
-            <GridSplitter Grid.Column="1" Width="1"
-                          HorizontalAlignment="Stretch"
-                          Background="{DynamicResource DividerBrush}"
-                          ShowsPreview="False"
-                          ResizeBehavior="PreviousAndNext"
-                          ResizeDirection="Columns"
-                          Cursor="SizeWE" />
+            <GridSplitter Grid.Column="1" Style="{StaticResource PaneSplitter}"
+                          DragCompleted="Splitter_DragCompleted" />
 
             <c:MailList Grid.Column="2" />
 
-            <GridSplitter Grid.Column="3" Width="1"
-                          HorizontalAlignment="Stretch"
-                          Background="{DynamicResource DividerBrush}"
-                          ShowsPreview="False"
-                          ResizeBehavior="PreviousAndNext"
-                          ResizeDirection="Columns"
-                          Cursor="SizeWE" />
+            <GridSplitter Grid.Column="3" Style="{StaticResource PaneSplitter}"
+                          DragCompleted="Splitter_DragCompleted" />
 
             <c:ReadingPane Grid.Column="4" />
         </Grid>

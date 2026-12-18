@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 10
+     Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 11
      Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 11: row spacing + avatar size follow Settings › Appearance › Density.
      Rev 10: Delete all button (P1-18); rows report mouse-up for multi-select drags (P1-12).
      Middle pane — message list with grouping, filter pills, search. -->
 <UserControl x:Class="GreatEmailApp.Controls.MailList"
@@ -259,8 +260,8 @@
                                                 Visibility="{Binding Unread, Converter={StaticResource BoolVis}}" />
 
                                         <!-- Avatar -->
-                                        <Border Grid.Column="1" Width="32" Height="32" CornerRadius="16"
-                                                Background="{Binding AvatarBrush}" Margin="6,8,10,8"
+                                        <Border Grid.Column="1" Width="{DynamicResource MailRowAvatarSize}" Height="{DynamicResource MailRowAvatarSize}" CornerRadius="16"
+                                                Background="{Binding AvatarBrush}" Margin="{DynamicResource MailRowAvatarMargin}"
                                                 VerticalAlignment="Top">
                                             <TextBlock Text="{Binding Avatar}"
                                                        Foreground="White" FontWeight="SemiBold" FontSize="11"
@@ -268,7 +269,7 @@
                                         </Border>
 
                                         <!-- Body -->
-                                        <StackPanel Grid.Column="2" Margin="0,8,8,8">
+                                        <StackPanel Grid.Column="2" Margin="{DynamicResource MailRowBodyMargin}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />

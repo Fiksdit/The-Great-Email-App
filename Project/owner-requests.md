@@ -29,6 +29,13 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-18 — Easier splitters; Appearance choices before Pam's design pass
+> "the drag to resize the account, list and preview windows has a very narrow "grab" area ... can we make it so it has a larger space to grab"
+
+> "give it a "cosmetic" section ... allowing the user to choose different palette's for their preferences, like other apps have, and window has, so a few basic color choices to start, as well as the light/dark, or use windows setting option. If you have any other basic cosmetic suggestions ... feel free to add them too, just keep my color design as default for now."
+
+- **Went to:** roadmap P1-19 (splitters), P1-20 (Appearance). Pam will do design edits after this.
+
 ### 2026-12-17 — Session names and setup, from The Great Accountant
 > "then I will have you go through my other apps and make changes to them to have them also use the session naming style or make them better once this one has been updated."
 

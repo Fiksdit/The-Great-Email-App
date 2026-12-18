@@ -1,7 +1,8 @@
 // FILE: src/GreatEmailApp/MainWindow.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 3
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // Rev 3: Ctrl+A selects every message in the list (P1-12).
+// Rev 4: pane widths restored at start and saved when a splitter drag ends.
 
 using System;
 using System.Collections.Generic;
@@ -31,6 +32,30 @@ public partial class MainWindow : Window
         // editable control — the search box, compose fields — consumes keys
         // like Delete first; we only act on keys that reach the window unhandled.
         KeyDown += OnKeyDown;
+        ApplySavedPaneWidths();
+    }
+
+    // --- Pane widths ------------------------------------------------------ //
+
+    // AppSettings.SidebarWidth / MailListWidth existed but were never read or
+    // written, so the panes reset every launch. The column Min/MaxWidth still
+    // clamp whatever is stored.
+    private void ApplySavedPaneWidths()
+    {
+        var s = App.Settings;
+        if (s.SidebarWidth > 0) SidebarColumn.Width = new GridLength(s.SidebarWidth);
+        if (s.MailListWidth > 0) MailListColumn.Width = new GridLength(s.MailListWidth);
+    }
+
+    private void Splitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        var s = App.Settings;
+        var side = Math.Round(SidebarColumn.ActualWidth);
+        var list = Math.Round(MailListColumn.ActualWidth);
+        if (side == s.SidebarWidth && list == s.MailListWidth) return;
+        s.SidebarWidth = side;
+        s.MailListWidth = list;
+        App.PersistSettings();
     }
 
     // --- Keyboard shortcuts (P1-11) ------------------------------------- //

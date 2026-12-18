@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 19
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 20
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 20: Theme.Apply(Settings) (palettes/density); SetReadingZoom + ReadingZoomChanged
+// for the email zoom (status-bar slider, Settings › Appearance, Ctrl+wheel).
 
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -229,7 +231,7 @@ public partial class App : Application
         SpamFilterEngine.Start();
         Exit += (_, _) => { _tray?.Dispose(); (MailPoller as IDisposable)?.Dispose(); };
 
-        Theme.Apply(Settings.Theme, Settings.Accent);
+        Theme.Apply(Settings);
 
         // Silent re-auth → SyncCoordinator picks up SessionChanged and pulls.
         _ = RestoreAndStartSyncAsync();
@@ -264,7 +266,8 @@ public partial class App : Application
         // MainViewModel.ReloadAccounts pulls the freshly-saved accounts.json.
         Current.Dispatcher.BeginInvoke(new Action(() =>
         {
-            Theme.Apply(Settings.Theme, Settings.Accent);
+            Theme.Apply(Settings);
+            ReadingZoomChanged?.Invoke(null, EventArgs.Empty);
             if (Current.MainWindow?.DataContext is ViewModels.MainViewModel mvm)
                 mvm.ReloadAccounts();
         }));
@@ -359,6 +362,27 @@ public partial class App : Application
     public static void PersistSettings()
     {
         SettingsStore.Save(Settings); // Saved event → SyncCoordinator debounced push.
-        Theme.Apply(Settings.Theme, Settings.Accent);
+        Theme.Apply(Settings);
+    }
+
+    // --- Email zoom ------------------------------------------------------- //
+
+    public const int MinReadingZoom = 50;
+    public const int MaxReadingZoom = 200;
+
+    /// <summary>Raised when Settings.Zoom (the email text size) changes, from any source.</summary>
+    public static event EventHandler? ReadingZoomChanged;
+
+    /// <summary>
+    /// Set the email zoom (percent). The status-bar slider, Settings › Appearance
+    /// and Ctrl+wheel over an email all come through here so they stay in step.
+    /// </summary>
+    public static void SetReadingZoom(int percent)
+    {
+        percent = Math.Clamp(percent, MinReadingZoom, MaxReadingZoom);
+        if (Settings.Zoom == percent) return;
+        Settings.Zoom = percent;
+        SettingsStore.Save(Settings);
+        ReadingZoomChanged?.Invoke(null, EventArgs.Empty);
     }
 }

@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/MessageBodyView.xaml.cs
-// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 5
+// Created: 2026-04-30 | Revised: 2026-12-18 | Rev: 6
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 6: email zoom follows AppSettings.Zoom; Ctrl+wheel zoom is saved back to it.
 // Rev 5: dark theme rewrites the email's own colours (EmailDarkMode) so inline
 // dark text is readable; light theme shows email on white; re-render on theme change.
 
@@ -78,6 +79,33 @@ public partial class MessageBodyView : UserControl
         // Unloaded: App.Theme outlives this view.
         Loaded += (_, _) => App.Theme.ThemeChanged += OnThemeChanged;
         Unloaded += (_, _) => App.Theme.ThemeChanged -= OnThemeChanged;
+        Loaded += (_, _) => App.ReadingZoomChanged += OnReadingZoomChanged;
+        Unloaded += (_, _) => App.ReadingZoomChanged -= OnReadingZoomChanged;
+    }
+
+    // --- Email zoom ------------------------------------------------------- //
+
+    private bool _applyingZoom;
+
+    private void OnReadingZoomChanged(object? sender, EventArgs e) => Dispatcher.Invoke(ApplyZoom);
+
+    private void ApplyZoom()
+    {
+        if (!_coreReady) return;
+        var want = (App.Settings?.Zoom ?? 100) / 100.0;
+        if (Math.Abs(Web.ZoomFactor - want) < 0.001) return;
+        _applyingZoom = true;
+        try { Web.ZoomFactor = want; }
+        finally { _applyingZoom = false; }
+    }
+
+    // Ctrl+wheel inside the email: keep the saved zoom (and the slider) in step.
+    private void OnWebZoomFactorChanged(object? sender, EventArgs e)
+    {
+        // Ignore anything that happens while an email is loading: only a zoom
+        // the user makes (Ctrl+wheel) should be saved.
+        if (_applyingZoom || _navigationInFlight) return;
+        App.SetReadingZoom((int)Math.Round(Web.ZoomFactor * 100));
     }
 
     private void OnThemeChanged(object? sender, EventArgs e) => Dispatcher.Invoke(Render);
@@ -110,6 +138,8 @@ public partial class MessageBodyView : UserControl
             Web.CoreWebView2.NewWindowRequested += OnNewWindowRequested;
 
             _coreReady = true;
+            ApplyZoom();
+            Web.ZoomFactorChanged += OnWebZoomFactorChanged;
             if (!string.IsNullOrEmpty(_pendingHtml))
                 LoadHtml(_pendingHtml);
         }
@@ -203,6 +233,7 @@ public partial class MessageBodyView : UserControl
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         _navigationInFlight = false;
+        ApplyZoom();
         // Flush any HTML that arrived while we were navigating. Re-entering
         // LoadHtml is safe — the flag is now false so it'll go straight through.
         if (_queuedHtml is not null)

@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Themes/Tokens.xaml
-     Created: 2026-04-29 | Revised: 2026-04-29 | Rev: 1
-     Changed by: Claude Opus 4.7 on behalf of James Reed
+     Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 2
+     Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 2: message-row density tokens (ThemeManager overwrites them per Density).
      Non-color design tokens (radii, fonts, sizes). Mirrors :root values in
      docs/design/styles.css. Color brushes live in Light.xaml / Dark.xaml. -->
 <ResourceDictionary
@@ -33,5 +34,10 @@
     <sys:Double x:Key="SidebarMaxWidth">380</sys:Double>
     <sys:Double x:Key="MailListMinWidth">300</sys:Double>
     <sys:Double x:Key="MailListMaxWidth">560</sys:Double>
+
+    <!-- Message-row density (Cozy values). ThemeManager.ApplyDensity replaces these. -->
+    <Thickness x:Key="MailRowAvatarMargin">6,8,10,8</Thickness>
+    <Thickness x:Key="MailRowBodyMargin">0,8,8,8</Thickness>
+    <sys:Double x:Key="MailRowAvatarSize">32</sys:Double>
 
 </ResourceDictionary>

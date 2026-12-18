@@ -87,6 +87,8 @@ Core email workflow that makes the app actually usable.
 | P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Phase 5 done 2026-12-03: Settings → Spam "What the filter has caught" — counts by layer (learning, brand, keywords, blocked, from-yourself), your Not spam / Mark as spam corrections, last 20 catches, Reset (local `spam-stats.json`). Checked on screen 2026-12-03. |
 | P1-17 | **Fast email preview** | ✅ v0.15.2 (2026-12-17) — saved bodies + prefetch of the newest 50 (under 2 MB each). Not yet: one warm connection per account | **Tester ask (Tami, 2026-12-17):** "slow to load when you open an email". Every click opens a new IMAP connection, logs in and fetches the body (SelectMessageAsync → FetchBodyAsync); nothing is cached for the next click. Plan: keep opened bodies (HTML too) in cache.db and show them instantly; prefetch the newest ~50 bodies of the open folder in the background over one connection; keep one warm connection per account for clicks |
 | P1-18 | **Delete all** in a folder | ✅ v0.16.0 (2026-12-17) | **Tester ask (Tami, 2026-12-17):** "needs a delete all button". Button over the list (with a confirm showing the count) that moves every message in the folder to Trash; in Trash/Junk it empties. P1-12 Ctrl+A + Delete covers the same need for part of a folder |
+| P1-19 | **Easier pane splitters** | ✅ v0.17.0 (2026-12-18) | **Owner ask (2026-12-18):** the grab area was 1px. Now 9px (still a 1px line; turns accent-coloured on hover). Pane widths are now saved and restored (AppSettings.SidebarWidth / MailListWidth existed but were never used) |
+| P1-20 | **Appearance choices** (Settings › Appearance) | ✅ v0.17.0 (2026-12-18) | **Owner ask (2026-12-18)**, before Pam's design pass. Colour palettes (Default = original design, Ocean, Forest, Plum, Rose, Amber, Graphite: accent + faint background tint); accent swatches incl. **Windows accent colour**; Light/Dark/System now follows Windows live; **Density** now works (it was saved but did nothing); **Email text size** (and the status-bar zoom slider, which was never connected). Not done, possible next: reading pane below the list or off, app font size, sender pictures on/off |
 
 ---
 
@@ -258,6 +260,11 @@ Compose, search, notifications, HTML rendering.
 Customer-readable release notes. Newest first. Surfaced in **Settings → About → What's new** and on the GitHub Releases page. Internal `FIX-YYYY-MM-DD-NNN` IDs map to entries in `Project/logs/fix_log.md` for engineering context — this section is the user-friendly view.
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
+
+### v0.17.0 — 2026-12-18
+**What's new**
+- **Easier to resize the panes.** The dividers between the folder list, the email list and the reading pane are much easier to grab, light up when you're on them, and the app now remembers where you left them.
+- **Settings › Appearance** has more choices: **color palettes** (Default is the look you know), an accent color that can **follow Windows**, **Density** for tighter or roomier email rows (this setting did nothing before), and **Email text size**. The zoom slider at the bottom right now zooms the email too. **System** theme now switches as soon as Windows does.
 
 ### v0.16.0 — 2026-12-17
 **What's new**

@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 24
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 25
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 25: Zoom now drives the email zoom and is saved (AppSettings.Zoom); it
+//         used to be a plain field the slider changed with no effect.
 // Rev 24: multi-select (P1-12): Ctrl/Shift+click and Ctrl+A select several rows
 //         (Core ListSelection); Delete, Archive, Junk, Mark as spam / Not spam and
 //         Move act on the whole selection, one connection per folder (MoveManyAsync).
@@ -52,7 +54,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private FolderViewModel? selectedFolder;
     [ObservableProperty] private MessageViewModel? selectedMessage;
     [ObservableProperty] private string filter = "All";
-    [ObservableProperty] private int zoom = 100;
     [ObservableProperty] private string searchText = "";
     [ObservableProperty] private string statusMessage = "Ready";
     [ObservableProperty] private bool isBusy;
@@ -272,11 +273,19 @@ public partial class MainViewModel : ObservableObject
         !string.IsNullOrEmpty(haystack)
         && haystack.Contains(needle, System.StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Email zoom in percent (status-bar slider). Stored in AppSettings.Zoom.</summary>
+    public int Zoom
+    {
+        get => App.Settings?.Zoom ?? 100;
+        set => App.SetReadingZoom(value);
+    }
+
     public MainViewModel(IImapService imap, ICredentialStore creds, IAccountStore accountStore)
     {
         _imap = imap;
         _creds = creds;
         _accountStore = accountStore;
+        App.ReadingZoomChanged += (_, _) => OnPropertyChanged(nameof(Zoom));
         LoadAccounts();
 
         // Wire the All/Unread/Flagged pills to actually filter the list.

@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/SettingsViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 11
+// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 12
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 12: Appearance — colour palettes, Windows accent, selected-swatch state,
+// density applies live.
 
 using System.Collections.ObjectModel;
 using System.Windows;
@@ -38,6 +40,7 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private AppTheme theme;
     [ObservableProperty] private string accent = "#3A6FF8";
+    [ObservableProperty] private string palette = "Default";
     [ObservableProperty] private DensityMode density;
     [ObservableProperty] private RibbonStyle ribbon;
 
@@ -74,10 +77,70 @@ public partial class SettingsViewModel : ObservableObject
         InstallUpdateCommand.NotifyCanExecuteChanged();
     }
 
-    public string[] Accents { get; } = new[]
+    /// <summary>Accent swatches for Settings › Appearance; the last one follows Windows.</summary>
+    public ObservableCollection<AccentChoice> Accents { get; } = new();
+
+    /// <summary>Colour palette cards for Settings › Appearance.</summary>
+    public ObservableCollection<PaletteChoice> Palettes { get; } = new();
+
+    /// <summary>
+    /// (Re)build the swatch/palette lists: previews depend on whether the app is
+    /// dark or light right now, and on the current Windows accent.
+    /// </summary>
+    private void BuildAppearanceChoices()
     {
-        "#3A6FF8", "#14a37f", "#8a5cf5", "#0ea5e9", "#d29014", "#d4406b",
-    };
+        Accents.Clear();
+        foreach (var (name, hex) in Appearance.Accents)
+            Accents.Add(new AccentChoice(name, hex, hex));
+        var win = Services.ThemeManager.ReadWindowsAccent();
+        if (win is not null)
+            Accents.Add(new AccentChoice("Windows accent colour", Appearance.WindowsAccent, win));
+
+        Palettes.Clear();
+        var dark = App.Theme.IsDark;
+        var pane = dark ? "#262626" : "#FFFFFF";
+        var side = dark ? "#1F1F1F" : "#F3F3F3";
+        foreach (var p in Appearance.Palettes)
+        {
+            var s = dark ? p.TintStrengthDark : p.TintStrengthLight;
+            // Preview exaggerates the tint a little so the cards read as different colours.
+            Palettes.Add(new PaletteChoice(p.Name, p.Accent,
+                Appearance.Mix(pane, p.Tint, s * 1.6),
+                Appearance.Mix(side, p.Tint, s * 1.6)));
+        }
+        MarkAppearanceSelection();
+    }
+
+    private void OnReadingZoomChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(EmailTextSize));
+
+    /// <summary>Called when the dialog closes — App outlives this view model.</summary>
+    public void DetachAppEvents() => App.ReadingZoomChanged -= OnReadingZoomChanged;
+
+    private void MarkAppearanceSelection()
+    {
+        foreach (var a in Accents)
+            a.IsSelected = string.Equals(a.Value, Accent, StringComparison.OrdinalIgnoreCase);
+        var current = Appearance.FindPalette(Palette).Name;
+        foreach (var p in Palettes)
+            p.IsSelected = p.Name == current;
+    }
+
+    /// <summary>
+    /// Email zoom as text ("100") for the segmented size buttons. Shares
+    /// AppSettings.Zoom with the status-bar slider and Ctrl+wheel; a value set
+    /// there that isn't one of the buttons simply leaves none highlighted.
+    /// </summary>
+    public string EmailTextSize => _settings.Zoom.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public void SetEmailTextSize(int percent) => App.SetReadingZoom(percent);
+
+    /// <summary>Picking a palette also sets its accent; the accent can still be changed after.</summary>
+    public void ChoosePalette(string name)
+    {
+        var p = Appearance.FindPalette(name);
+        Palette = p.Name;
+        Accent = p.Accent;
+    }
 
     public ObservableCollection<Account> ManagedAccounts { get; } = new();
     public ObservableCollection<Contact> ManagedContacts { get; } = new();
@@ -160,6 +223,7 @@ public partial class SettingsViewModel : ObservableObject
 
         theme = settings.Theme;
         accent = settings.Accent;
+        palette = string.IsNullOrEmpty(settings.Palette) ? Appearance.DefaultPalette : settings.Palette;
         density = settings.Density;
         ribbon = settings.Ribbon;
         showHtml = settings.ShowHtml;
@@ -167,6 +231,8 @@ public partial class SettingsViewModel : ObservableObject
         enableNewMailNotifications = settings.EnableNewMailNotifications;
         markReadDelaySeconds = settings.MarkReadDelaySeconds;
         syncIntervalMinutes = settings.SyncIntervalMinutes;
+        BuildAppearanceChoices();
+        App.ReadingZoomChanged += OnReadingZoomChanged;
 
         foreach (var a in _accountStore.LoadAll())
             ManagedAccounts.Add(a);
@@ -233,9 +299,10 @@ public partial class SettingsViewModel : ObservableObject
         ResyncPasswordsCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnThemeChanged(AppTheme value)   { _settings.Theme = value;   ApplyLive(); }
-    partial void OnAccentChanged(string value)    { _settings.Accent = value;  ApplyLive(); }
-    partial void OnDensityChanged(DensityMode v)  => _settings.Density = v;
+    partial void OnThemeChanged(AppTheme value)   { _settings.Theme = value;   ApplyLive(); BuildAppearanceChoices(); }
+    partial void OnAccentChanged(string value)    { _settings.Accent = value;  ApplyLive(); MarkAppearanceSelection(); }
+    partial void OnPaletteChanged(string value)   { _settings.Palette = value; ApplyLive(); MarkAppearanceSelection(); }
+    partial void OnDensityChanged(DensityMode v)  { _settings.Density = v;     ApplyLive(); }
     partial void OnRibbonChanged(RibbonStyle v)   => _settings.Ribbon = v;
     partial void OnShowHtmlChanged(bool v)        => _settings.ShowHtml = v;
     partial void OnAllowRemoteImagesChanged(bool v) => _settings.AllowRemoteImages = v;
@@ -447,7 +514,7 @@ public partial class SettingsViewModel : ObservableObject
     private void ApplyLive()
     {
         // Live preview — push theme/accent through the running app immediately.
-        App.Theme.Apply(_settings.Theme, _settings.Accent);
+        App.Theme.Apply(_settings);
     }
 
     /// <summary>
@@ -712,6 +779,7 @@ public partial class SettingsViewModel : ObservableObject
             {
                 Theme = _settings.Theme;
                 Accent = _settings.Accent;
+                Palette = string.IsNullOrEmpty(_settings.Palette) ? Appearance.DefaultPalette : _settings.Palette;
                 Density = _settings.Density;
                 Ribbon = _settings.Ribbon;
                 ShowHtml = _settings.ShowHtml;
@@ -798,4 +866,32 @@ public partial class SettingsViewModel : ObservableObject
         }
         finally { IsUpdateBusy = false; }
     }
+}
+
+/// <summary>One accent swatch. <see cref="Value"/> is what's stored (a hex, or "windows").</summary>
+public sealed partial class AccentChoice : ObservableObject
+{
+    public AccentChoice(string name, string value, string previewHex)
+    {
+        Name = name; Value = value; PreviewHex = previewHex;
+    }
+    public string Name { get; }
+    public string Value { get; }
+    public string PreviewHex { get; }
+    public bool IsWindows => Value == Appearance.WindowsAccent;
+    [ObservableProperty] private bool isSelected;
+}
+
+/// <summary>One colour palette card.</summary>
+public sealed partial class PaletteChoice : ObservableObject
+{
+    public PaletteChoice(string name, string accentHex, string paneHex, string sideHex)
+    {
+        Name = name; AccentHex = accentHex; PaneHex = paneHex; SideHex = sideHex;
+    }
+    public string Name { get; }
+    public string AccentHex { get; }
+    public string PaneHex { get; }
+    public string SideHex { get; }
+    [ObservableProperty] private bool isSelected;
 }
