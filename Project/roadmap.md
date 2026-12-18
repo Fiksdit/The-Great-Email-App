@@ -1,5 +1,5 @@
 # The Great Email App — Master Roadmap
-**Created:** 2026-04-29 | **Updated:** 2026-12-04
+**Created:** 2026-04-29 | **Updated:** 2026-12-18
 **Stack:** WPF + .NET 8 (C#) + MailKit + SQLite + Firebase
 **Owner:** James Reed (coolman0804@outlook.com)
 **Vision:** A clean, fast, native-Windows IMAP email client with Outlook's familiar ribbon UX, dark/light theming, and Firebase-backed settings sync across multiple PCs.
@@ -84,7 +84,7 @@ Core email workflow that makes the app actually usable.
 | P1-13 | First-run onboarding when launched with zero accounts | 📋 PLANNED | Replaces sample data with a guided Add Account flow |
 | P1-14 | App icon + branded taskbar/installer presence | 📋 PLANNED | .ico + AppxManifest fields |
 | P1-15 | Brand the Google OAuth consent screen | 📋 PLANNED | Currently shows the GCP project ID (`project-6464…`) during sign-in. Set **App name = "The Great Email App"**, support email, logo, privacy/TOS URLs in GCP → APIs & Services → OAuth consent screen. If publishing status is "In production," any change re-triggers Google verification (days). Easier while still in "Testing." No code/rebuild needed. |
-| P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Phase 5 done 2026-12-03: Settings → Spam "What the filter has caught" — counts by layer (learning, brand, keywords, blocked, from-yourself), your Not spam / Mark as spam corrections, last 20 catches, Reset (local `spam-stats.json`). Checked on screen 2026-12-03. |
+| P1-16 | **Built-in spam filter** (keyword + heuristic) | ⚠️ PARTIAL | Phase 1 (v0.12.5): classifier, ~70 keywords, auto-route ≥70 to Junk, Sent-folder trusted bootstrap. **Phases 2–4 done 2026-06-12** (T2–T6, T10): Settings → Spam tab (enable/threshold/junk-badge + keyword/blocked/trusted editors with validation + restore-defaults & RemovedDefaults ledger), right-click Mark-as-spam/Not-spam, Firestore sync of `spam-filter.json`. **Distinct from P3-AI-7** (ML ads/marketing classifier). Phase 5 done 2026-12-03: Settings → Spam "What the filter has caught" — counts by layer (learning, brand, keywords, blocked, from-yourself), your Not spam / Mark as spam corrections, last 20 catches, Reset (local `spam-stats.json`). Checked on screen 2026-12-03. **2026-12-17:** 14 senders blocked and 7 trusted from a review of unread mail, 35 good emails refiled out of spam folders, filter retrained (934 spam / 3,612 good). Open: KI-5, KI-6. |
 | P1-17 | **Fast email preview** | ✅ v0.15.2 (2026-12-17) — saved bodies + prefetch of the newest 50 (under 2 MB each). Not yet: one warm connection per account | **Tester ask (Tami, 2026-12-17):** "slow to load when you open an email". Every click opens a new IMAP connection, logs in and fetches the body (SelectMessageAsync → FetchBodyAsync); nothing is cached for the next click. Plan: keep opened bodies (HTML too) in cache.db and show them instantly; prefetch the newest ~50 bodies of the open folder in the background over one connection; keep one warm connection per account for clicks |
 | P1-18 | **Delete all** in a folder | ✅ v0.16.0 (2026-12-17) | **Tester ask (Tami, 2026-12-17):** "needs a delete all button". Button over the list (with a confirm showing the count) that moves every message in the folder to Trash; in Trash/Junk it empties. P1-12 Ctrl+A + Delete covers the same need for part of a folder |
 
@@ -402,6 +402,7 @@ Internal milestone log — feature ships rolled into the master roadmap. The cus
 
 | ID | Feature | Shipped | Notes |
 |----|---------|---------|-------|
+| KI-3 | Sent mail saved to `INBOX.Sent`, the folder Outlook uses; extra `Sent Messages` folder merged and removed | 2026-12-17 (v0.15.0) | FIX-2026-12-17-001, `fa4bfd5`. Sending not yet checked by the owner (needs-testing row 4). |
 | — | Unread badges refresh after rules move mail; collapsed folders roll up subfolder unread | 2026-12-04 (v0.15.0) | FIX-2026-12-04-003, `4685e77`. Checked on screen (Cheryl Buist folder). |
 | — | Activity log of polls, rule actions and spam sweeps | 2026-12-04 (v0.15.0) | `Services/ActivityLog.cs`, `%LOCALAPPDATA%\GreatEmailApp\logs\activity.log` (1 MB roll). `8abaa72`. |
 | P2-1g | Permanent delete paused (to Trash) | 2026-12-04 (v0.15.0) | `RuleActionItem.PermanentDeletePaused`. `8abaa72`. |

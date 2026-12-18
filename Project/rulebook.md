@@ -1,6 +1,6 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 8
-**Updated:** 2026-12-17
+**Version:** 1.0 · Revision 9
+**Updated:** 2026-12-18
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
 **Owner:** James Reed (coolman0804@outlook.com)
@@ -290,6 +290,8 @@ passphrase is unrecoverable — the user re-enters IMAP passwords manually.
 | KI-2 | P2 | Dovecot (InMotion) server `SEARCH FROM` with a full address (e.g. `marketing@mobilesentrix.com`) returns 0 hits. Likely degrades "Search server for more results". | Open — match envelopes client-side, or search the local part / domain only |
 | KI-3 | P3 | Sent mail split: Outlook saves to `INBOX.Sent`, TGEA to `INBOX.Sent Messages`. | ✅ Fixed 2026-12-17 — Sent folder picked by name before `\Sent` special-use; `Sent Messages` merged and removed (FIX-2026-12-17-001) |
 | KI-4 | P3 | `contacts.json` (~300 KB, 963 contacts) rides inside the synced Firestore settings doc (1 MB doc limit). | Watch — move contacts to their own doc before it grows past ~600 KB |
+| KI-5 | P3 | The learning filter treats every folder with "spam" in its path as spam examples (`SpamFilterEngine.TrainingKind`), so `All Spam/Not Spam` would be learned as spam. Found 2026-12-17 by reading the code. | Open, harmless while that folder is empty — treat a folder named "Not Spam" as good mail, or skip it |
+| KI-6 | P3 | `INBOX.spam` and `All Spam/*` also hold good mail that other mail programs junked (28 NWIDA, 7 Valor found 2026-12-17). The learning filter trains on it as spam. | Open — those 35 were refiled and the filter retrained; trusted senders are never caught. Consider training only on `All Spam/TGEA` plus the owner's own Mark as spam |
 
 ---
 
@@ -543,3 +545,5 @@ Any deviation from §18 needs an entry in the Decision Log of `roadmap.md` plus 
 | 2026-12-04 | Moves the app makes must refresh what it shows | Rules and the spam filter move mail on the server, so anything the UI read once (folder unread counts) goes stale. Raise an event after a move (`IRulesEngine.MailMoved`) and refresh from the server, debounced. A collapsed folder's badge must include its subfolders, or filed mail hides (FIX-2026-12-04-003). Other clients (other PC, Roundcube) only see a move on their own next refresh — that's expected, not a delivery delay. |
 | 2026-12-04 | OAuth tokens never go in Credential Manager | Its blob cap is 2,560 bytes; a Microsoft refresh token is larger. Keep refresh tokens in a DPAPI file per account (`mail-tokens/{id}.dat`), access tokens in memory, and put only a marker (`oauth:microsoft`) in Credential Manager so every existing "has credentials?" check keeps working. A sign-in can't move between PCs; the vault restores only the marker, so check for the token file too. |
 | 2026-12-04 | Make background mail work traceable | When mail "takes minutes" to land, the server headers (`Received`, IMAP INTERNALDATE) show delivery time; the rest is client-side. `ActivityLog` (`logs/activity.log`) records each poll and rule action with timings — read it before guessing. A move keeps the original INTERNALDATE, so the server alone can't say when a rule acted. |
+| 2026-12-17 | Claude desktop sees a sandboxed AppData | Commands run from the Claude desktop app can read and write a private copy of `%LOCALAPPDATA%\GreatEmailApp` (`%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\GreatEmailApp`), which hides the app's real file of the same name. A stale copy there made a healthy `cache.db` look corrupt. Check that path before trusting or "repairing" any app-state file, and change app settings through the app's own UI. |
+| 2026-12-17 | Who moved this email? | The host's spam filters are off. `INBOX.spam` is filled by the owner's other mail programs (Outlook, iPhone); this app's catches go to `All Spam/TGEA`. To see when a message was put in its current folder, fetch IMAP `SAVEDATE` and compare it with `INTERNALDATE` (Dovecot answers it even though it isn't in the capability list), then check `activity.log` for this app's part. |

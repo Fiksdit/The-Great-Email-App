@@ -1,6 +1,6 @@
 # Needs James — tests and answers
 
-**Updated:** 2026-12-17 (EOD for 2026-12-04 session)
+**Updated:** 2026-12-18 (EOD for the 2026-12-16/17 session on Nitro)
 
 The one list of finished work that only James can check or do, and questions only James can answer. Passing automated tests doesn't take an item off this list.
 
@@ -27,6 +27,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 10 | Pam's fiksdit account showing twice | Ask Pam where she saw two: the main window's sidebar, Settings › Accounts, or the Microsoft sign-in page in the browser. Don't click Remove on either copy until we know. From v0.15.1, adding an address that's already there says "already in the app" | We know which it was; if the sidebar has two, remove the extra one together | FIX-2026-12-17-004 | 2026-12-17 |
 | 11 | Emails open faster (Tami's ask) | On v0.15.2, open a folder, wait a few seconds, then click down the newest emails. Also re-open one you read earlier | They show at once instead of after a pause; the newest emails are still unread until opened | P1-17 | 2026-12-17 |
 | 12 | Multi-select and Delete all (Tami's asks) | On v0.16.0, in a folder you don't mind changing: Ctrl+click three emails, then Shift+click to select a run, then Ctrl+A. Press Delete with several selected, and drag a selection onto a folder. Try **Delete all** in a junk folder | The selection highlights; Delete and drag move every selected email; Delete all asks first and moves everything to Trash; nothing hidden by the Unread filter or search is touched | P1-12, P1-18 | 2026-12-17 |
+| 13 | Spam filter after the 12/17 training | After a few days of mail, look through All Spam › TGEA and the Inbox. If something is wrong, use **Not spam** or **Mark as spam** on it | No real mail in TGEA, and fewer loan pitches and cold sales emails in the Inbox. (Good mail in the plain `spam` folder was put there by the iPhone or Outlook, not this app) | P1-16 | 2026-12-17 |
 
 ---
 
