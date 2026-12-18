@@ -64,3 +64,8 @@ Its release script signed **only the main .exe**. Windows 11 **Smart App Control
 
 Account-wide items (same for every app): certificate profile shows **expiry 2026-12-19** (check before the next signing run after that date); Azure shows **updated artifact-signing terms waiting for James to accept**; the `az` sign-in for signing lapses after 90 days unused (`az login --tenant a907e5a2-c0fe-4581-b73d-70c3fcbefd79 --scope "https://codesigning.azure.net/.default"`). Signing only works on James's main desktop (B:), where the tools are installed.
 
+
+## 2026-12-18 update (Main PC)
+- Updated Microsoft Terms of Use for Artifact Signing (dated 2026-05-04) ACCEPTED in the Azure portal (Fiksdit-Signing -> Identity validations banner), on James's instruction. Banner gone.
+- Certificate profile PrintMaestro: Active, expiry now shows 12/20/2026. It is a short-lived, self-renewing certificate, so that date moves forward every day; it is not a real expiry. Identity validation valid to 8/3/2028.
+- Hotmail + Gmail sign-in tested OK by Pam and Tami (needs-testing row 9).
