@@ -4,7 +4,8 @@
 // Rev 26: learn as you go (P2-1h): moves into a folder are counted per sender;
 //         after two, a banner offers "Always file mail from X here?".
 //         Right-click → Create rule… opens the quick pop-up (P2-1i) first.
-//         Empty Trash also deletes the folders inside Trash (named in the confirm).
+//         Empty Trash also deletes the folders inside Trash (named in the confirm)
+//         and clears its caret at once. RefreshAll: Home › Refresh / F5.
 // Rev 25: Zoom now drives the email zoom and is saved (AppSettings.Zoom); it
 //         used to be a plain field the slider changed with no effect.
 // Rev 24: multi-select (P1-12): Ctrl/Shift+click and Ctrl+A select several rows
@@ -1703,6 +1704,55 @@ public partial class MainViewModel : ObservableObject
     /// waiting for the timer. Polling always runs in the background (memory:
     /// "app open implies polling on"); this just triggers a cycle now.
     /// </summary>
+    /// <summary>
+    /// Refresh everything (owner, 2026-12-21: "a refresh or sync button ... so we
+    /// can manually refresh and or pull data from the accounts"): new mail on
+    /// every account, every account's folder list and counts (folders made or
+    /// removed in Outlook / on the phone too), the open folder, and the cloud
+    /// copy of rules and settings. Home tab button and F5.
+    /// </summary>
+    [RelayCommand]
+    private async Task RefreshAllAsync()
+    {
+        if (IsRefreshing) return;
+        IsRefreshing = true;
+        var problems = new List<string>();
+        try
+        {
+            StatusMessage = "Refreshing: checking for new mail…";
+            try { if (App.MailPoller is not null) await App.MailPoller.PollOnceAsync(); }
+            catch (Exception ex) { problems.Add($"new mail: {ex.Message}"); }
+
+            StatusMessage = "Refreshing: folders…";
+            await Task.WhenAll(Accounts.ToList().Select(a => LoadFoldersAsync(a)));
+            // LoadFoldersAsync rebuilds the tree: put the open folder back.
+            if (SelectedFolder is { } open)
+            {
+                var again = Accounts.FirstOrDefault(a => a.Model.Id == open.Model.AccountId)?.Folders
+                    .SelectMany(Flatten).FirstOrDefault(f => f.Model.FullPath == open.Model.FullPath);
+                if (again is not null && !ReferenceEquals(again, open)) { again.IsSelected = true; SelectedFolder = again; }
+            }
+
+            StatusMessage = "Refreshing: this folder…";
+            await RefreshCurrentFolderAsync();
+
+            if (App.Auth?.IsSignedIn == true && App.SyncCoordinator is not null)
+            {
+                StatusMessage = "Refreshing: rules and settings…";
+                try { await App.SyncCoordinator.PullNowAsync(); }
+                catch (Exception ex) { problems.Add($"cloud sync: {ex.Message}"); }
+            }
+            StatusMessage = problems.Count == 0
+                ? $"Refreshed at {DateTime.Now:h:mm tt}: new mail, folders and rules are up to date."
+                : $"Refreshed with problems: {string.Join("; ", problems)}";
+        }
+        finally { IsRefreshing = false; }
+
+        static IEnumerable<FolderViewModel> Flatten(FolderViewModel f) => new[] { f }.Concat(f.Children.SelectMany(Flatten));
+    }
+
+    [ObservableProperty] private bool isRefreshing;
+
     [RelayCommand]
     private async Task SendReceiveAsync()
     {
@@ -2143,8 +2193,14 @@ public partial class MainViewModel : ObservableObject
                 var r = await _imap.EmptyFolderAsync(account, password, folder.Model.FullPath, ct,
                     deleteSubfolders: isTrash);
                 if (r is Result<int>.Ok)
+                {
                     foreach (var path in nested.Select(f => f.Model.FullPath).Append(folder.Model.FullPath))
                         _ = App.MessageCache.PruneFolderAsync(account.Id, path, Array.Empty<uint>(), complete: true);
+                    // Show it now: the folder reload after this takes several
+                    // seconds, and a leftover ▸ looked like nothing happened.
+                    if (isTrash) folder.ClearChildren();
+                    else { folder.Model.UnreadCount = 0; folder.Model.TotalCount = 0; folder.OnUnreadChanged(); }
+                }
                 return r is Result<int>.Ok ok
                     ? (true, $"Emptied \"{folder.Name}\" ({ok.Value} message(s) removed" +
                              (nested.Count > 0 ? $", {nested.Count} folder(s) deleted)." : ")."))
@@ -2186,7 +2242,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var (_, status) = await op(account, creds.Value.Password, CancellationToken.None);
-            StatusMessage = status;
+            StatusMessage = status + " Refreshing folders…";
         }
         finally
         {
@@ -2195,7 +2251,9 @@ public partial class MainViewModel : ObservableObject
 
         // Always refresh the folder tree on completion — even on failure the
         // server state may have changed (partial ops, race with another client).
+        var done = StatusMessage.Replace(" Refreshing folders…", "");
         await LoadFoldersAsync(accountVm);
+        StatusMessage = done;
     }
 
     [RelayCommand]

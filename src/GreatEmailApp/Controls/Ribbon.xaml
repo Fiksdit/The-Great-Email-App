@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/Ribbon.xaml
-     Created: 2026-04-29 | Revised: 2026-06-13 | Rev: 3
-     Changed by: Claude Opus 4.8 on behalf of James Reed
+     Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 4
+     Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 4: Home › Refresh (new mail, folders, open folder, cloud rules; F5).
      Outlook-style ribbon. Tabs: File · Home · Send/Receive · View · Help. -->
 <UserControl x:Class="GreatEmailApp.Controls.Ribbon"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -231,6 +232,27 @@
                                         </Border>
                                     </Grid>
                                     <TextBlock Text="Drafts" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <!-- Refresh everything (F5): new mail, folder lists and counts,
+                                 the open folder, and rules/settings from the cloud. -->
+                            <Button Style="{StaticResource RibbonItemButton}" Command="{Binding RefreshAllCommand}"
+                                    ToolTip="Check all accounts for new mail, reload folders and counts, and pull rules and settings (F5)"
+                                    AutomationProperties.Name="Refresh">
+                                <StackPanel>
+                                    <TextBlock Text="{StaticResource IconSync}" Style="{StaticResource IconGlyph}" FontSize="16" />
+                                    <TextBlock FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Refresh" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsRefreshing}" Value="True">
+                                                        <Setter Property="Text" Value="Refreshing…" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </Button>
                             <Border Style="{StaticResource GroupSep}" />

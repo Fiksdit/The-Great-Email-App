@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/FolderViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 5
+// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 6
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 6: ClearChildren — Empty Trash removes the caret at once (FIX-2026-12-21-005).
 // Rev 5: BadgeCount — a collapsed folder's badge includes unread mail in its
 // hidden subfolders (Federated › Cheryl Buist was invisible when collapsed).
 
@@ -62,6 +63,18 @@ public partial class FolderViewModel : ObservableObject
     }
 
     partial void OnIsExpandedChanged(bool value) => OnUnreadChanged();
+
+    /// <summary>Drop the subfolders from the sidebar at once (Empty Trash deleted
+    /// them); the full folder reload that follows takes several seconds.</summary>
+    public void ClearChildren()
+    {
+        Children.Clear();
+        IsExpanded = false;
+        Model.UnreadCount = 0;
+        Model.TotalCount = 0;
+        OnPropertyChanged(nameof(HasChildren));
+        OnUnreadChanged();
+    }
 
     /// <summary>Re-emit unread bindings so the sidebar chip refreshes — here and
     /// on every ancestor, whose collapsed badge may include this folder.</summary>

@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/MainWindow.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 4
+// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: F5 runs the full Refresh (was Send/Receive only).
 // Rev 3: Ctrl+A selects every message in the list (P1-12).
 // Rev 4: pane widths restored at start and saved when a splitter drag ends.
 
@@ -66,9 +67,9 @@ public partial class MainWindow : Window
 
         switch (e.Key)
         {
-            // F5 — force a Send/Receive poll now.
+            // F5 — refresh everything: new mail, folders, open folder, cloud rules.
             case Key.F5:
-                vm.SendReceiveCommand.Execute(null);
+                vm.RefreshAllCommand.Execute(null);
                 e.Handled = true;
                 break;
 

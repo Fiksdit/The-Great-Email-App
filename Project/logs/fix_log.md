@@ -4,6 +4,39 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-21-005 — After Empty Trash the sidebar still showed Trash's ▸, so it looked like nothing happened
+**Area:** UI / MainViewModel.EmptyFolderAsync, RunFolderOpAsync · FolderViewModel
+**Status:** ✅ Fixed (caret clears at once; full reload follows). Refresh button added (P1-21)
+**Priority:** P3
+
+**Symptom**
+- Empty Trash worked (server: no subfolders, folder cache without them), but Trash kept its ▸ for a while.
+
+**Replicate**
+1. Empty Trash with folders inside it; watch the sidebar while the status says "Emptied…".
+
+**Root cause**
+- The status said "Emptied" as soon as the server was done; only then did the app re-read the whole folder list (a STATUS per folder, ~150 folders, several seconds). Until that finished the old tree, with Trash's children, stayed on screen. Not reproduced on the real Trash (it would delete the owner's mail); cause inferred from the code and the server state afterwards.
+
+**Tried**
+- Nothing failed.
+
+**Fix**
+- On success, Trash's children are removed from the sidebar at once (`FolderViewModel.ClearChildren`: caret, counts); other emptied folders zero their counts. The status reads "… Refreshing folders…" until the reload ends.
+- Home › Refresh (and F5): new mail on every account, every folder list and count, the open folder, and the cloud rules/settings. Checked in the app: ~15 s, "Refreshed at 2:33 PM: new mail, folders and rules are up to date."
+
+**Files changed**
+- `src/GreatEmailApp/ViewModels/MainViewModel.cs` (Rev 26), `FolderViewModel.cs` (Rev 6)
+- `src/GreatEmailApp/Controls/Ribbon.xaml` (Rev 4), `MainWindow.xaml.cs` (Rev 5)
+
+**Rulebook**
+- A folder operation must update the sidebar it changed right away; don't leave it to the slow full folder reload.
+
+**Session:** 2026-12-21
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-21-004 — Empty Trash left the folders inside Trash
 **Area:** Core / ImapService.EmptyFolderAsync · MainViewModel.EmptyFolderAsync
 **Status:** ✅ Fixed; checked on the server with a throwaway folder. Not yet run on the real Trash

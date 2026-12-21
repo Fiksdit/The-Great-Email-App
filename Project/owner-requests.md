@@ -30,6 +30,13 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-21 — Empty Trash takes its folders; sidebar refresh; Refresh button
+> "i right clicked on trash and hit empty folder, but the two folders that were in the trash stayed there, im guessing they should go with the empty trash, if not by design, lets make it this way."
+
+> "it emptied, but the > symbol in the view of > Trash remained making me think it didn't, so I am guessing we need the view to refresh after the folder empties, we also might want to add a "refresh" or "sync" button to the app itself, so we can manually refresh and or pull data from the accounts"
+
+- **Went to:** FIX-2026-12-21-004, FIX-2026-12-21-005, roadmap P1-21.
+
 ### 2026-12-21 — Right-click › Create rule pop-up
 > "we also might want to have a right click and create rule function on the email from the list view, it would open a pop up that states a few options, such as move this sender, move this senders domain, flag and priority options, for sender or senders domain, that should be a good start for now, any other suggestions?  go off subject lines?"
 
