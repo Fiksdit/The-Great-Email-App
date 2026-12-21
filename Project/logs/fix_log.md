@@ -4,6 +4,40 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-21-003 — Fake IRS refund email reached the Inbox as only "Suspicious"
+**Area:** Core / Spam/SpamFilter.cs · check 4g'
+**Status:** ✅ Fixed in code and tests (194/194). Active on Nitro after the next rebuild and restart; `@servermail.com` blocked now
+**Priority:** P1 (government phishing in the Inbox)
+
+**Symptom**
+- "IRS Direct Deposit – Refund Payment Information" from `vm-jreed@servermail.com` (2026-12-21 04:10) landed in jreed@'s Inbox. spam-review.jsonl: keyword 50 (Suspicious, "Mentions the IRS and billing, but the address is at servermail.com"), learned 3.5 / 16.
+
+**Replicate**
+1. Classify a message naming the IRS with "refund payment" from a non-.gov domain: score 50, below the 70 threshold.
+
+**Root cause**
+- Government agencies were treated like any brand in the text check (+50, supporting only). The display name ("E-Doc System | fiksdit.com") claimed no brand, so the decisive name check didn't fire.
+
+**Tried**
+- Nothing failed.
+
+**Fix**
+- New `GovernmentInTextWithMoney`: the IRS or Social Security named in subject/preview with money words (refund, deposit, payment, statement, earnings, benefits, balance, penalty…) from a non-.gov sender adds 80 (decisive). A domain the user knows (trusted or plenty of filed mail, e.g. payroll) is exempt.
+- Checked on real mail: no good-folder email matches by subject; the only matches were this email and a fake "Social Security Statement" already in TGEA.
+- Settings › Spam: `@servermail.com` blocked (the same domain sent a fake Social Security email caught the same morning).
+
+**Files changed**
+- `src/GreatEmailApp.Core/Spam/SpamFilter.cs` (Rev 5)
+- `tests/GreatEmailApp.Tests/SpamSenderChecksTests.cs` (4 tests)
+
+**Rulebook**
+- none
+
+**Session:** 2026-12-21
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-21-001 — Rule priority switch undone by sync; new rules always landed at the bottom
 **Area:** Core / SyncCoordinator.MergeRules · new `Rules/RuleOrder.cs` · Settings › Rules
 **Status:** ✅ Fixed in code and tests (7 new, 190/190). Rules re-set in the app on Nitro and pushed to the cloud. ALNW needs this build

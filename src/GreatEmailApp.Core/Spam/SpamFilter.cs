@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilter.cs
-// Created: 2026-05-15 | Revised: 2026-12-04 | Rev: 4
+// Created: 2026-05-15 | Revised: 2026-12-21 | Rev: 5
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 5: IRS / Social Security + money words from a non-.gov address is
+// decisive unless the sender's domain is one the user knows (FIX-2026-12-21-003).
 // Rev 4: scores the cleaned preview (SpamText); brand + billing in the text;
 // with a SpamContext, sender name vs address, "Hi jreed" and "Dear Customer"
 // checks; empty subject. Norton pattern takes "Life-Lock".
@@ -169,6 +171,16 @@ public sealed class SpamFilter : ISpamFilter
         // Billing words required: brands are mentioned in plenty of good mail.
         // Without the domain check this hit 62 good messages (PayPal Credit via
         // Synchrony, Microsoft 365 notices); the brand domain list excludes them.
+        // 4g'. Government agencies (IRS, Social Security) talking money from a
+        // non-.gov address are decisive: "IRS Direct Deposit – Refund Payment
+        // Information" from vm-jreed@servermail.com (2026-12-21) scored only 50
+        // here. Real tax/payroll senders the user knows are exempt.
+        else if (GovernmentInTextWithMoney($"{subject} {preview}", senderEmail) is { } agency
+                 && (context is null || !context.IsKnownCompanyDomain(SenderDomain(senderEmail))))
+        {
+            score += BrandImpersonation;
+            reasons.Add($"Mentions {agency} and money, but the address is at {SenderDomain(senderEmail)}, not a .gov address");
+        }
         else if (BrandInTextWithBilling($"{subject} {preview}", senderEmail) is { } textBrand)
         {
             score += BrandInTextBilling;
@@ -317,6 +329,27 @@ public sealed class SpamFilter : ISpamFilter
         if (domain.Length == 0) return null;
         foreach (var (brand, pattern, domains) in Brands)
             if (pattern.IsMatch(text) && !AtDomain(domain, domains)) return brand;
+        return null;
+    }
+
+    private static readonly HashSet<string> GovernmentBrands = new() { "the IRS", "Social Security (SSA)" };
+
+    private static readonly System.Text.RegularExpressions.Regex GovMoneyWords = new(
+        @"\b(refunds?|deposits?|payments?|paid|statements?|earnings?|benefits?|tax\s+returns?|stimulus|owed?|balance|penalt(y|ies)|invoice|billing)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// "the IRS" / "Social Security (SSA)" when <paramref name="text"/> names one
+    /// of them with money words and the sender isn't at its .gov domain; null
+    /// otherwise. FIX-2026-12-21-003.
+    /// </summary>
+    public static string? GovernmentInTextWithMoney(string text, string? senderEmail)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !GovMoneyWords.IsMatch(text)) return null;
+        var domain = SenderDomain(senderEmail);
+        if (domain.Length == 0 || domain.EndsWith(".gov", StringComparison.Ordinal)) return null;
+        foreach (var (brand, pattern, domains) in Brands)
+            if (GovernmentBrands.Contains(brand) && pattern.IsMatch(text) && !AtDomain(domain, domains)) return brand;
         return null;
     }
 

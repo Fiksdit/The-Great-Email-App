@@ -30,6 +30,44 @@ public class SpamSenderChecksTests
         Assert.Equal(SpamKind.Spam, Filter.Classify(m, new SpamFilterConfig(), Ctx()).Kind);
     }
 
+    // ---- FIX-2026-12-21-003: IRS / Social Security from a non-.gov address ----
+
+    [Fact]
+    public void IrsRefund_FromServermail_IsSpam()
+    {
+        // The 2026-12-21 email that scored only 50 (Suspicious).
+        var m = Make.Msg("E-Doc System | fiksdit.com", "vm-jreed@servermail.com",
+            "IRS Direct Deposit – Refund Payment Information",
+            "\"Internal Revenue Service(IRS) \" requests your signature on IRS direct deposit Review and sign Please review and complete.");
+        var v = Filter.Classify(m, new SpamFilterConfig(), Ctx());
+        Assert.Equal(SpamKind.Spam, v.Kind);
+        Assert.Contains(v.Reasons, r => r.Contains("not a .gov address"));
+    }
+
+    [Fact]
+    public void SocialSecurityStatement_FromUnknownDomain_IsSpam() =>
+        Assert.Equal("Social Security (SSA)", SpamFilter.GovernmentInTextWithMoney(
+            "Your Social Security earnings statement is ready", "admin@randomhost.co"));
+
+    [Fact]
+    public void IrsPayment_FromKnownPayrollCompany_IsNotDecisive()
+    {
+        var m = Make.Msg("Homebase Payroll", "payroll@joinhomebase.com",
+            "Your IRS payment was submitted", "We submitted your federal tax payment to the IRS.");
+        var v = Filter.Classify(m, new SpamFilterConfig(), Ctx("joinhomebase.com"));
+        Assert.NotEqual(SpamKind.Spam, v.Kind);
+        Assert.DoesNotContain(v.Reasons, r => r.Contains("not a .gov address"));
+    }
+
+    [Fact]
+    public void GovernmentSender_OrNoMoneyWords_NotMatched()
+    {
+        Assert.Null(SpamFilter.GovernmentInTextWithMoney("Your IRS refund was issued", "noreply@irs.gov"));
+        Assert.Null(SpamFilter.GovernmentInTextWithMoney("Your refund status", "x@dor.mo.gov"));
+        Assert.Null(SpamFilter.GovernmentInTextWithMoney("IRS issues new guidance on mileage rates", "news@accountingtoday.com"));
+        Assert.Null(SpamFilter.GovernmentInTextWithMoney("First payment received", "a@b.com")); // "first" isn't "irs"
+    }
+
     [Fact]
     public void CloudStorageFinalNotice_IsSpam()
     {
