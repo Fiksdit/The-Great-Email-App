@@ -1,7 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
      Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 12
      Changed by: Claude Opus 5.5 on behalf of James Reed
-     Rev 12: "Always file mail from X here?" banner (P2-1h).
+     Rev 12: "Always file mail from X here?" banner (P2-1h); "Create rule…" menu item (P2-1i).
      Rev 11: row spacing + avatar size follow Settings › Appearance › Density.
      Rev 10: Delete all button (P1-18); rows report mouse-up for multi-select drags (P1-12).
      Middle pane — message list with grouping, filter pills, search. -->
@@ -266,7 +266,7 @@
                                             <MenuItem x:Name="NotSpamMenu" Header="Not spam" Click="NotSpam_Click" />
                                             <MenuItem Header="Delete" Click="Delete_Click" />
                                             <Separator Style="{StaticResource MenuSeparatorStyle}" />
-                                            <MenuItem Header="Create rule from sender…" Click="CreateRule_Click" />
+                                            <MenuItem Header="Create rule…" Click="CreateRule_Click" />
                                         </ContextMenu>
                                     </Border.ContextMenu>
                                     <Grid>

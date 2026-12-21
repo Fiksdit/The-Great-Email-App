@@ -30,6 +30,13 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-21 — Right-click › Create rule pop-up
+> "we also might want to have a right click and create rule function on the email from the list view, it would open a pop up that states a few options, such as move this sender, move this senders domain, flag and priority options, for sender or senders domain, that should be a good start for now, any other suggestions?  go off subject lines?"
+
+> "yes, build it with all of those" (subject lines, sender + subject, mark as read, move to Trash, folder guess, add to the existing folder rule)
+
+- **Went to:** roadmap P2-1i, done 2026-12-21.
+
 ### 2026-12-21 — Spam folder cleanup; automatic rule building
 > "do a quick scan through both the spam folder and the "all spam" folders and look for anything that might not be spam and lets move it to a folder under the all spam folder now called needs reviewed, and anything that is clearly spam can you just delete it from those folders"
 

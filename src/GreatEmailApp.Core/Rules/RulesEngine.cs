@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 11
+// Created: 2026-05-01 | Revised: 2026-12-21 | Rev: 12
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 12: public Matches(rule, message) for the quick-rule pop-up (P2-1i).
 // Rev 10: every rule action and spam sweep written to ActivityLog.
 // Rev 11: MailMoved after a run that filed mail (sidebar unread counts).
 // Rev 9: "Delete permanently" goes to Trash while RuleActionItem.PermanentDeletePaused.
@@ -298,6 +299,9 @@ public sealed class RulesEngine : IRulesEngine
     // --------------------------------------------------------------------- //
     // Evaluation
     // --------------------------------------------------------------------- //
+
+    /// <summary>True when the rule's conditions match the message (ignores IsEnabled / account).</summary>
+    public static bool Matches(MailRule rule, Message m) => Evaluate(rule, m);
 
     private static bool Evaluate(MailRule rule, Message m)
     {

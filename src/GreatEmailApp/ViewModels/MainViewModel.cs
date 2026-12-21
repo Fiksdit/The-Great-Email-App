@@ -3,6 +3,7 @@
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // Rev 26: learn as you go (P2-1h): moves into a folder are counted per sender;
 //         after two, a banner offers "Always file mail from X here?".
+//         Right-click → Create rule… opens the quick pop-up (P2-1i) first.
 // Rev 25: Zoom now drives the email zoom and is saved (AppSettings.Zoom); it
 //         used to be a plain field the slider changed with no effect.
 // Rev 24: multi-select (P1-12): Ctrl/Shift+click and Ctrl+A select several rows
@@ -1879,6 +1880,27 @@ public partial class MainViewModel : ObservableObject
     {
         if (message is null) return;
         var msg = message.Model;
+
+        // Quick pop-up first (P2-1i): sender / domain / subject → move, priority,
+        // flag, mark read, Trash. Its "Full rule editor…" button falls through
+        // to the editor below.
+        var account = Accounts.FirstOrDefault(a => a.Model.Id == msg.AccountId);
+        if (account is not null)
+        {
+            var paths = new List<string>();
+            CollectFolderPaths(account.Folders, paths);
+            var quick = new GreatEmailApp.Views.Dialogs.QuickRuleDialog(msg, account.Model, paths)
+            {
+                Owner = Application.Current.MainWindow,
+            };
+            if (quick.ShowDialog() == true)
+            {
+                StatusMessage = quick.Summary;
+                _ = RefreshFolderCountsAsync(account.Model.Id, CancellationToken.None);
+                return;
+            }
+            if (!quick.WantsFullEditor) return;
+        }
 
         // Prefer matching on the sender domain — covers every email from
         // mobilesentrix.com, not just the specific autoresponder address.
