@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/FolderRulesDialog.xaml.cs
-// Created: 2026-11-21 | Revised: 2026-11-21 | Rev: 1
+// Created: 2026-11-21 | Revised: 2026-12-21 | Rev: 2
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 2: sender-list logic moved to Core FolderRuleBook (shared with rule learning, P2-1h).
 //
 // Folder rules (roadmap P2-1c). Instead of one rule per sender, a folder owns
 // a list of senders/domains: "@walmart, @bambulab.com → Ads". Stored as an
@@ -49,19 +50,9 @@ public partial class FolderRulesDialog : Window
     // Which rules file into this folder
     // --------------------------------------------------------------------- //
 
-    private bool TargetsThisFolder(MailRule r) =>
-        (string.IsNullOrEmpty(r.AccountId) || r.AccountId == _folder.AccountId)
-        && r.Actions.Any(a => a.Type == RuleAction.MoveToFolder
-                              && string.Equals(a.Value?.Trim(), _folder.FullPath, StringComparison.OrdinalIgnoreCase));
+    private bool TargetsThisFolder(MailRule r) => FolderRuleBook.TargetsFolder(r, _folder.AccountId, _folder.FullPath);
 
-    /// <summary>A rule whose senders can be listed and edited one by one:
-    /// only From conditions, OR-ed together (or just one), and the only
-    /// action is the move here.</summary>
-    private static bool IsSenderList(MailRule r) =>
-        r.Conditions.Count > 0
-        && r.Conditions.All(c => c.Field == RuleField.From && c.Op is RuleOp.Contains or RuleOp.EndsWith or RuleOp.Equals)
-        && (r.Match == RuleMatch.Any || r.Conditions.Count == 1)
-        && r.Actions.Count == 1;
+    private static bool IsSenderList(MailRule r) => FolderRuleBook.IsSenderList(r);
 
     private sealed record Entry(string RuleId, int ConditionIndex, string Text, string RuleName);
 
@@ -75,12 +66,7 @@ public partial class FolderRulesDialog : Window
         return list;
     }
 
-    /// <summary>"From ends with" holds a comma list (see RulesEngine); other
-    /// operators hold one value.</summary>
-    private static IEnumerable<string> SplitEntries(RuleCondition c) =>
-        c.Op == RuleOp.EndsWith
-            ? c.Value.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            : new[] { c.Value.Trim() };
+    private static IEnumerable<string> SplitEntries(RuleCondition c) => FolderRuleBook.SplitEntries(c);
 
     private void Refresh()
     {
@@ -141,24 +127,7 @@ public partial class FolderRulesDialog : Window
                    "Folder rules", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
-        var rule = all.FirstOrDefault(r => TargetsThisFolder(r) && IsSenderList(r) && r.AccountId == _folder.AccountId
-                                           && r.Match == RuleMatch.Any && r.Name.StartsWith("Folder:", StringComparison.Ordinal));
-        if (rule is null)
-        {
-            rule = new MailRule
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = $"Folder: {_folder.Name}",
-                Category = MailRule.OrganizingCategory,
-                AccountId = _folder.AccountId,
-                Match = RuleMatch.Any,
-                Actions = new List<RuleActionItem> { new() { Type = RuleAction.MoveToFolder, Value = _folder.FullPath } },
-            };
-            all.Add(rule);
-        }
-        foreach (var w in wanted)
-            rule.Conditions.Add(new RuleCondition { Field = RuleField.From, Op = RuleOp.Contains, Value = w });
-        rule.UpdatedAt = DateTimeOffset.UtcNow;
+        FolderRuleBook.AddSenders(all, _folder.AccountId, _folder.FullPath, wanted);
 
         App.Rules.Save(all);
         AddBox.Clear();
@@ -250,44 +219,11 @@ public partial class FolderRulesDialog : Window
         }
     }
 
-    private static string DomainOf(string email)
-    {
-        var at = email.LastIndexOf('@');
-        return at < 0 ? "" : email[(at + 1)..].Trim().TrimEnd('>').ToLowerInvariant();
-    }
+    private static string DomainOf(string email) => FolderRuleBook.DomainOf(email);
 
-    /// <summary>"send.store.creality.com" → "creality.com" so one entry covers
-    /// every subdomain a company mails from. Keeps three labels for country
-    /// second-levels like "shop.co.uk" → "shop.co.uk".</summary>
-    private static readonly HashSet<string> CountrySecondLevels =
-        new(StringComparer.OrdinalIgnoreCase) { "co", "com", "org", "net", "ac", "gov", "edu", "ne", "or" };
+    private static string BaseDomain(string domain) => FolderRuleBook.BaseDomain(domain);
 
-    private static string BaseDomain(string domain)
-    {
-        var parts = domain.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length <= 2) return domain;
-        var take = parts[^1].Length == 2 && CountrySecondLevels.Contains(parts[^2]) ? 3 : 2; // co.uk, com.au, …
-        return string.Join('.', parts[^Math.Min(take, parts.Length)..]);
-    }
-
-    /// <summary>Same From matching as RulesEngine, for From conditions only.</summary>
-    private static bool RuleMatchesSender(MailRule r, Message m)
-    {
-        var hay = $"{m.Sender} {m.SenderEmail}";
-        var addr = (m.SenderEmail ?? "").Trim().TrimEnd('>');
-        bool One(RuleCondition c) => c.Field == RuleField.From && c.Op switch
-        {
-            RuleOp.Contains => c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(t => hay.Contains(t.Trim('"'), StringComparison.OrdinalIgnoreCase)),
-            RuleOp.Equals => hay.Equals(c.Value.Trim(), StringComparison.OrdinalIgnoreCase)
-                             || addr.Equals(c.Value.Trim(), StringComparison.OrdinalIgnoreCase),
-            RuleOp.StartsWith => hay.StartsWith(c.Value.Trim(), StringComparison.OrdinalIgnoreCase),
-            RuleOp.EndsWith => SplitEntries(c).Any(e => addr.EndsWith(e, StringComparison.OrdinalIgnoreCase)),
-            _ => false,
-        };
-        var fromConds = r.Conditions.Where(c => c.Field == RuleField.From).ToList();
-        if (fromConds.Count == 0) return false;
-        return r.Match == RuleMatch.Any ? fromConds.Any(One) : fromConds.All(One);
-    }
+    private static bool RuleMatchesSender(MailRule r, Message m) => FolderRuleBook.RuleMatchesSender(r, m.Sender, m.SenderEmail);
 
     // --------------------------------------------------------------------- //
     // Move existing inbox mail here

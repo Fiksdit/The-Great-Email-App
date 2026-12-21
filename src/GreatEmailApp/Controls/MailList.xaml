@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 11
+     Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 12
      Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 12: "Always file mail from X here?" banner (P2-1h).
      Rev 11: row spacing + avatar size follow Settings › Appearance › Density.
      Rev 10: Delete all button (P1-18); rows report mouse-up for multi-select drags (P1-12).
      Middle pane — message list with grouping, filter pills, search. -->
@@ -146,6 +147,28 @@
                              @-mention predicate if that feature is ever built. -->
                     </StackPanel>
                     </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Learn as you go (P2-1h): after the same sender is filed into the same
+                 folder twice, offer to make it a rule. The answer is the user's. -->
+            <Border DockPanel.Dock="Top"
+                    Visibility="{Binding HasFilingOffer, Converter={StaticResource BoolVis}}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+                    Padding="12,8">
+                <StackPanel>
+                    <TextBlock Text="{Binding FilingOfferText}" TextWrapping="Wrap" FontSize="12"
+                               Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Style="{StaticResource AccentButton}" Content="Yes, always" Padding="10,3" FontSize="11"
+                                Command="{Binding AcceptFilingOfferCommand}"
+                                ToolTip="Adds this sender to the folder's rule, so new mail is filed there automatically" />
+                        <Button Style="{StaticResource SubtleButton}" Content="Not now" Padding="10,3" FontSize="11"
+                                Margin="6,0,0,0" Command="{Binding NotNowFilingOfferCommand}" />
+                        <Button Style="{StaticResource SubtleButton}" Content="Never for this sender" Padding="10,3" FontSize="11"
+                                Margin="6,0,0,0" Command="{Binding NeverFilingOfferCommand}" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

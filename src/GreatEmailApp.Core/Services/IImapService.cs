@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/IImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 7
+// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 8: ListFolderSendersAsync + FolderSender (rule learning, P2-1h).
 // Rev 7: MoveManyAsync — move a selection or a whole folder in one connection (P1-12, P1-18).
 // Rev 6: FetchBodiesAsync — prefetch many bodies over one connection (P1-17).
 // Rev 5: MarkAllSeenAsync.
@@ -168,4 +169,16 @@ public interface IImapService
     /// </summary>
     Task<Result<List<Message>>> SearchMarkedAsync(Account account, string password,
         MailMark mark, int limit = 500, CancellationToken ct = default);
+
+    /// <summary>
+    /// The sender of the newest <paramref name="perFolderLimit"/> messages in
+    /// every selectable folder (Trash, Junk, Sent, Drafts and Gmail's All Mail
+    /// skipped), over one connection. Envelope only — no previews — so a whole
+    /// mailbox is cheap. Feeds "Learn rules from my folders" (P2-1h).
+    /// </summary>
+    Task<Result<List<FolderSender>>> ListFolderSendersAsync(Account account, string password,
+        int perFolderLimit = 500, CancellationToken ct = default);
 }
+
+/// <summary>One message's folder and sender, for rule learning.</summary>
+public sealed record FolderSender(string FolderPath, string SenderName, string SenderEmail);

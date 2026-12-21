@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 25
+// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 26
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 26: learn as you go (P2-1h): moves into a folder are counted per sender;
+//         after two, a banner offers "Always file mail from X here?".
 // Rev 25: Zoom now drives the email zoom and is saved (AppSettings.Zoom); it
 //         used to be a plain field the slider changed with no effect.
 // Rev 24: multi-select (P1-12): Ctrl/Shift+click and Ctrl+A select several rows
@@ -56,6 +58,17 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string filter = "All";
     [ObservableProperty] private string searchText = "";
     [ObservableProperty] private string statusMessage = "Ready";
+
+    // "Always file mail from X here?" (P2-1h): offered after the user files
+    // the same sender into the same folder FilingLearner.OfferAfter times.
+    private readonly GreatEmailApp.Core.Rules.FilingLearner _filing = new();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilingOfferText), nameof(HasFilingOffer))]
+    private GreatEmailApp.Core.Rules.FilingOffer? filingOffer;
+    public bool HasFilingOffer => FilingOffer is not null;
+    public string FilingOfferText => FilingOffer is { } o
+        ? $"You've filed {o.Count} emails from {o.Entry}{(string.IsNullOrWhiteSpace(o.SampleName) ? "" : $" ({o.SampleName})")} in {FolderLabel(o.FolderPath)}. Always file its mail there?"
+        : "";
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private bool hasAccounts;
 
@@ -1247,6 +1260,8 @@ public partial class MainViewModel : ObservableObject
                     _ = App.MessageCache.RemoveAsync(account.Id, vm.Model.FolderId, uid);
                     moved++;
                 }
+                if (dstFolder is not null)
+                    NoteFiled(account.Id, dstFolder.Model.FullPath, items.Select(x => x.Vm.Model));
             }
             else errors.Add(res.AsError);
         }
@@ -1767,11 +1782,63 @@ public partial class MainViewModel : ObservableObject
             if (SelectedMessage == m) SelectedMessage = Messages.FirstOrDefault();
             MarkGroupTransitions();
             StatusMessage = $"Moved to {f.Name}.";
+            NoteFiled(account.Id, f.Model.FullPath, new[] { m.Model });
         }
         else
         {
             StatusMessage = $"Couldn't move: {res.AsError}";
         }
+    }
+
+    // --------------------------------------------------------------------- //
+    // Learn as you go (P2-1h)
+    // --------------------------------------------------------------------- //
+
+    private static string FolderLabel(string path)
+    {
+        var p = path.StartsWith("INBOX.", StringComparison.OrdinalIgnoreCase) || path.StartsWith("INBOX/", StringComparison.OrdinalIgnoreCase)
+            ? path[6..] : path;
+        return p.Replace(".", " › ").Replace("/", " › ");
+    }
+
+    /// <summary>Count a successful move into a folder; may raise the offer banner.</summary>
+    private void NoteFiled(string accountId, string folderPath, IEnumerable<Message> moved)
+    {
+        try
+        {
+            var own = Accounts.Select(a => GreatEmailApp.Core.Rules.FolderRuleBook.DomainOf(a.Model.EmailAddress))
+                .Where(d => d.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var offer = _filing.NoteFiled(accountId, folderPath,
+                moved.Select(m => (m.Sender ?? "", m.SenderEmail ?? "")), App.Rules.LoadAll(), own);
+            if (offer is not null) FilingOffer = offer;
+        }
+        catch { /* learning must never break a move */ }
+    }
+
+    [RelayCommand]
+    private void AcceptFilingOffer()
+    {
+        if (FilingOffer is not { } o) return;
+        var all = App.Rules.LoadAll().ToList();
+        GreatEmailApp.Core.Rules.FolderRuleBook.AddSenders(all, o.AccountId, o.FolderPath, new[] { o.Entry });
+        App.Rules.Save(all);
+        _filing.Reset(o);
+        FilingOffer = null;
+        StatusMessage = $"New mail from {o.Entry} will be filed in {FolderLabel(o.FolderPath)}.";
+    }
+
+    [RelayCommand]
+    private void NotNowFilingOffer()
+    {
+        if (FilingOffer is { } o) _filing.Reset(o);
+        FilingOffer = null;
+    }
+
+    [RelayCommand]
+    private void NeverFilingOffer()
+    {
+        if (FilingOffer is { } o) _filing.Never(o);
+        FilingOffer = null;
     }
 
     [RelayCommand]

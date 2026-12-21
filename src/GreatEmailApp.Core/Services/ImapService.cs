@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 14
+// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 15
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 15: ListFolderSendersAsync — senders of every folder over one connection (P2-1h).
 // Rev 14: MoveManyAsync — selection / whole-folder moves over one connection (P1-12, P1-18).
 // Rev 13: FetchBodiesAsync — prefetch bodies over one connection for instant preview (P1-17).
 // Rev 12: no Sent copy where the server saves its own (Gmail, Outlook.com / Microsoft 365);
@@ -782,6 +783,53 @@ public sealed class ImapService : IImapService
         catch (Exception ex)
         {
             return Result.Fail<List<Message>>(SanitizeError(ex), ex);
+        }
+    }
+
+    public async Task<Result<List<FolderSender>>> ListFolderSendersAsync(
+        Account account, string password, int perFolderLimit = 500, CancellationToken ct = default)
+    {
+        try
+        {
+            using var client = new ImapClient();
+            await ConnectAndAuthenticateAsync(client, account, password, ct);
+            var folders = new List<IMailFolder>();
+            try { folders.Add(client.Inbox); } catch { /* edge case */ }
+            try { await CollectSelectableFoldersAsync(client.GetFolder(client.PersonalNamespaces[0]), folders, ct); }
+            catch { /* namespace unavailable: INBOX only */ }
+
+            const FolderAttributes Skip = FolderAttributes.Trash | FolderAttributes.Junk | FolderAttributes.Sent
+                                          | FolderAttributes.Drafts | FolderAttributes.All
+                                          | FolderAttributes.Flagged | FolderAttributes.Important;
+            var result = new List<FolderSender>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var folder in folders)
+            {
+                ct.ThrowIfCancellationRequested();
+                if ((folder.Attributes & Skip) != 0 || !seen.Add(folder.FullName)) continue;
+                try
+                {
+                    await folder.OpenAsync(FolderAccess.ReadOnly, ct);
+                    var total = folder.Count;
+                    if (total == 0) continue;
+                    var start = Math.Max(0, total - perFolderLimit); // §14
+                    var summaries = await folder.FetchAsync(start, -1, MessageSummaryItems.Envelope, ct);
+                    foreach (var s in summaries)
+                    {
+                        var from = s.Envelope?.From?.Mailboxes.FirstOrDefault();
+                        if (from is null || string.IsNullOrWhiteSpace(from.Address)) continue;
+                        result.Add(new FolderSender(folder.FullName, from.Name ?? "", from.Address.Trim().ToLowerInvariant()));
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* one unreadable folder must not stop the scan */ }
+            }
+            await client.DisconnectAsync(true, ct);
+            return Result.Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return Result.Fail<List<FolderSender>>(SanitizeError(ex), ex);
         }
     }
 

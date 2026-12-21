@@ -156,6 +156,12 @@ public partial class SettingsDialog : Window
         new RunRulesDialog { Owner = this }.ShowDialog();
     }
 
+    private void LearnRules_Click(object sender, RoutedEventArgs e)
+    {
+        // "Learn rules from my folders" (P2-1h).
+        if (new LearnRulesDialog { Owner = this }.ShowDialog() == true) _vm.ReloadRules();
+    }
+
     private async void RefreshSuggestions_Click(object sender, RoutedEventArgs e) => await LoadSuggestionsAsync();
 
     private async System.Threading.Tasks.Task LoadSuggestionsAsync()

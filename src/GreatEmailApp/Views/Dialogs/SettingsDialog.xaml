@@ -423,6 +423,9 @@
                     <StackPanel Visibility="{Binding ActiveTab, Converter={StaticResource StrEqVis}, ConverterParameter=Rules}">
                         <DockPanel LastChildFill="True">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource SubtleButton}" Content="Learn from my folders…"
+                                        ToolTip="Suggests rules for senders whose mail you already keep in one folder"
+                                        Padding="12,6" Margin="0,0,4,0" Click="LearnRules_Click" />
                                 <Button Style="{StaticResource SubtleButton}" Content="Run rules now…"
                                         Padding="12,6" Click="RunRulesNow_Click" />
                                 <Button Style="{StaticResource AccentButton}" Content="+ New rule"

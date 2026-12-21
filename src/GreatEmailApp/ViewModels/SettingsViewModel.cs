@@ -631,6 +631,13 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Re-read the rules after another window changed them (Learn rules, P2-1h).</summary>
+    public void ReloadRules()
+    {
+        ManagedRules.Clear();
+        foreach (var r in _rulesStore.LoadAll()) ManagedRules.Add(r);
+    }
+
     /// <summary>Move a rule up/down the run order within its category
     /// (toEnd: to the top/bottom of the category). FIX-2026-12-21-001.</summary>
     public void MoveRule(MailRule r, bool up, bool toEnd)
