@@ -30,6 +30,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-21 — Learn as you go: also file existing mail
+> "i created a folder called business ideas, and moved 2 emails there and the suggestion worked great, only issue i see is it creates the rule, but does not offer to run the rule on existing items either in the inbox or on the whole account"
+
+- **Went to:** P2-1h follow-up: after "Yes, always", From the Inbox / From all folders / No thanks.
+
 ### 2026-12-21 — Empty Trash takes its folders; sidebar refresh; Refresh button
 > "i right clicked on trash and hit empty folder, but the two folders that were in the trash stayed there, im guessing they should go with the empty trash, if not by design, lets make it this way."
 

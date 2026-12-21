@@ -172,6 +172,27 @@
                 </StackPanel>
             </Border>
 
+            <!-- After "Yes, always": offer to file the mail already there too. -->
+            <Border DockPanel.Dock="Top"
+                    Visibility="{Binding HasFilingApply, Converter={StaticResource BoolVis}}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+                    Padding="12,8">
+                <StackPanel>
+                    <TextBlock Text="{Binding FilingApplyText}" TextWrapping="Wrap" FontSize="12"
+                               Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Style="{StaticResource AccentButton}" Content="From the Inbox" Padding="10,3" FontSize="11"
+                                Command="{Binding ApplyFilingToInboxCommand}" />
+                        <Button Style="{StaticResource SubtleButton}" Content="From all folders" Padding="10,3" FontSize="11"
+                                Margin="6,0,0,0" Command="{Binding ApplyFilingToAccountCommand}"
+                                ToolTip="Every folder in this account except Sent, Drafts, Trash, Archive and spam" />
+                        <Button Style="{StaticResource SubtleButton}" Content="No thanks" Padding="10,3" FontSize="11"
+                                Margin="6,0,0,0" Command="{Binding SkipFilingApplyCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- "Search server for more results" — Outlook-style link anchored
                  to the bottom of the message pane, visible only when the
                  search box is non-empty. The local filter still runs as the

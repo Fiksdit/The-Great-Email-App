@@ -1876,7 +1876,80 @@ public partial class MainViewModel : ObservableObject
         App.Rules.Save(all);
         _filing.Reset(o);
         FilingOffer = null;
+        var rule = all.FirstOrDefault(r => GreatEmailApp.Core.Rules.FolderRuleBook.TargetsFolder(r, o.AccountId, o.FolderPath)
+                                           && GreatEmailApp.Core.Rules.FolderRuleBook.IsSenderList(r)
+                                           && r.Name.StartsWith("Folder:", StringComparison.Ordinal));
         StatusMessage = $"New mail from {o.Entry} will be filed in {FolderLabel(o.FolderPath)}.";
+        // Owner (2026-12-21): offer to file the mail already there too, or he
+        // has to find the rule and run it by hand.
+        if (rule is not null) FilingApply = new FilingApplyOffer(o.AccountId, rule.Id, o.Entry, o.FolderPath);
+    }
+
+    /// <summary>"Also file the emails you already have?" after Yes, always.</summary>
+    public sealed record FilingApplyOffer(string AccountId, string RuleId, string Entry, string FolderPath);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilingApply), nameof(FilingApplyText))]
+    private FilingApplyOffer? filingApply;
+    public bool HasFilingApply => FilingApply is not null;
+    public string FilingApplyText => FilingApply is { } a
+        ? $"Rule added. Also move the emails from {a.Entry} you already have into {FolderLabel(a.FolderPath)}?"
+        : "";
+
+    [RelayCommand]
+    private Task ApplyFilingToInbox() => ApplyFilingAsync(wholeAccount: false);
+
+    [RelayCommand]
+    private Task ApplyFilingToAccount() => ApplyFilingAsync(wholeAccount: true);
+
+    [RelayCommand]
+    private void SkipFilingApply() => FilingApply = null;
+
+    /// <summary>Run just the new/updated folder rule on the Inbox, or on every
+    /// folder of the account that has this sender's mail (Sent, Drafts, Trash,
+    /// spam, Archive and the destination itself skipped).</summary>
+    private async Task ApplyFilingAsync(bool wholeAccount)
+    {
+        if (FilingApply is not { } a) return;
+        FilingApply = null;
+        var account = Accounts.FirstOrDefault(x => x.Model.Id == a.AccountId)?.Model;
+        if (account is null || _creds.Read(account.Id) is not { } creds) { StatusMessage = "No password saved for this account."; return; }
+
+        StatusMessage = wholeAccount
+            ? $"Finding emails from {a.Entry} in every folder…"
+            : $"Filing emails from {a.Entry} from the Inbox…";
+        var byFolder = new Dictionary<string, List<Message>>(StringComparer.OrdinalIgnoreCase);
+        if (wholeAccount)
+        {
+            if (await _imap.SearchAccountAsync(account, creds.Password, a.Entry, 2000) is Result<List<Message>>.Ok found)
+                foreach (var g in found.Value
+                             .Where(m => !string.Equals(m.FolderId, a.FolderPath, StringComparison.OrdinalIgnoreCase))
+                             .Where(m => string.Equals(m.FolderId, "INBOX", StringComparison.OrdinalIgnoreCase)
+                                         || !GreatEmailApp.Core.Rules.FolderRuleLearner.IsNonFilingFolder(m.FolderId))
+                             .GroupBy(m => m.FolderId, StringComparer.OrdinalIgnoreCase))
+                    byFolder[g.Key] = g.ToList();
+        }
+        else if (await _imap.ListMessagesAsync(account, creds.Password, "INBOX", 500) is Result<List<Message>>.Ok inbox)
+            byFolder["INBOX"] = inbox.Value;
+
+        int moved = 0;
+        var errors = new List<string>();
+        foreach (var (folder, msgs) in byFolder)
+        {
+            var res = await App.RulesEngine.ApplyAsync(account, folder, msgs, CancellationToken.None,
+                ruleFilter: r => r.Id == a.RuleId);
+            if (res is Result<GreatEmailApp.Core.Rules.RuleApplyResult>.Ok ok)
+            {
+                moved += ok.Value.Matched;
+                errors.AddRange(ok.Value.Errors);
+            }
+            else errors.Add(res.AsError ?? "failed");
+        }
+        StatusMessage = $"Moved {moved} email(s) from {a.Entry} into {FolderLabel(a.FolderPath)}"
+                        + (wholeAccount ? $" from {byFolder.Count(kv => kv.Value.Count > 0)} folder(s)." : " from the Inbox.")
+                        + (errors.Count > 0 ? $" Problems: {string.Join("; ", errors.Distinct().Take(3))}" : "");
+        _ = RefreshFolderCountsAsync(account.Id, CancellationToken.None);
+        if (SelectedFolder is not null) await RefreshCurrentFolderAsync();
     }
 
     [RelayCommand]
