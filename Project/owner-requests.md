@@ -30,6 +30,13 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-21 — Spam folder cleanup; automatic rule building
+> "do a quick scan through both the spam folder and the "all spam" folders and look for anything that might not be spam and lets move it to a folder under the all spam folder now called needs reviewed, and anything that is clearly spam can you just delete it from those folders"
+
+> "I also want to see if we can create an automatic system for the user to create rules to move items to folders, so it might be a good time to try and build that, as that is one of the most tedious parts of email setting up all the "rules" to get everything sorted into folders."
+
+- **Went to:** cleanup done 2026-12-21 (174 to All Spam › Needs Reviewed, 802 to Trash, all 9 spam folders emptied). Automatic rules: design proposed, waiting on James.
+
 ### 2026-12-21 — Rules mark priority, not flag; Mara and other Federated folders; spam review
 > "nothing should be flagged with a rule, only marked priority, so those all still need changed, Then we need to do our normal analysis of the spam emails, as there were a few that were still getting through this morning, and set Mara as a priority flag, with the others."
 
