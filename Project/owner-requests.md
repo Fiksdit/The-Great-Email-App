@@ -19,8 +19,8 @@ These apply on every PC. If Claude's memory on a PC says something different, th
 7. **Ship test builds as real GitHub releases**, not zips to unzip by hand. Pam and Tami are testers; they update from Settings › About only when it's easy, and each one still chooses whether to install. Publish once the build and tests pass; don't hold a release back for James to test from a local zip first.
 7. **Never show the "How is Claude doing this session?" survey.** It's off in this repo's `.claude/settings.json`; on each PC, preflight Step 00 also turns it off in `~/.claude/settings.json`.
 8. **Do mid-task requests in the same session.** Don't offer to start a new session for something James raises while work is going on ("why would we start a new session to fix what is displaying wrong in our app?", 2026-12-04).
-10. **Close, rebuild and reopen the app yourself; never ask James to.** Start it through Windows (computer use, the Start-menu app), not from Claude's shell, which runs it in Claude's private AppData copy ("it just wastes time when I step away to find out it is not done", 2026-12-21).
 9. **Let the app's own filter decide what is spam.** For a spam clean-up, run the real filter and move what it flags; don't hand-pick messages ("just let the filter do its job", 2026-12-04).
+10. **Close, rebuild and reopen the app yourself; never ask James to.** Start it through Windows (computer use, the Start-menu app), not from Claude's shell, which runs it in Claude's private AppData copy ("it just wastes time when I step away to find out it is not done", 2026-12-21).
 
 Add a line when James states a new preference; change one only when James changes it.
 
