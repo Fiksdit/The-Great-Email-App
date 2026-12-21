@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Views/Dialogs/PassphraseDialog.xaml
-     Created: 2026-05-07 | Revised: 2026-05-07 | Rev: 1
-     Changed by: Claude Opus 4.7 on behalf of James Reed
+     Created: 2026-05-07 | Revised: 2026-12-21 | Rev: 2
+     Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 2: window sizes to its content (buttons were cut off at 132% scaling); theme red for errors.
      Single dialog with two modes:
        - Setup: shows two password fields, requires match before allowing OK.
        - Unlock: shows one password field, calls UnlockAsync.
@@ -10,7 +11,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Master passphrase"
-        Height="320" Width="460"
+        SizeToContent="Height" Width="460"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{DynamicResource AppBackgroundBrush}"
@@ -61,7 +62,7 @@
         </StackPanel>
 
         <TextBlock Grid.Row="4" x:Name="ErrorText"
-                   Foreground="{DynamicResource RedBrush}"
+                   Foreground="{DynamicResource RoseBrush}"
                    FontSize="12" TextWrapping="Wrap"
                    VerticalAlignment="Top"
                    Margin="0,4,0,0" />

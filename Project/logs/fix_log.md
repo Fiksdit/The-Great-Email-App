@@ -4,6 +4,37 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-21-006 — Folder name window cut off its OK and Cancel buttons
+**Area:** UI / FolderNameDialog, EnterPasswordDialog, PassphraseDialog
+**Status:** ✅ Fixed; New subfolder checked on screen on Nitro
+**Priority:** P2 (looks broken)
+
+**Symptom**
+- New subfolder: the OK and Cancel buttons were clipped by the bottom edge of the window (owner's screenshot).
+
+**Replicate**
+1. Right-click a folder › New subfolder… at 132% display scaling.
+
+**Root cause**
+- Fixed `Height` with `ResizeMode="NoResize"`: the content (title, help text, box, error line, buttons) needs more room than the fixed height once fonts scale, and the user can't drag it bigger. EnterPassword and Passphrase windows were built the same way. FolderName and Passphrase also used `RedBrush`, which no theme defines.
+
+**Tried**
+- Nothing failed.
+
+**Fix**
+- The three windows use `SizeToContent="Height"`; error text uses `RoseBrush`.
+
+**Files changed**
+- `src/GreatEmailApp/Views/Dialogs/FolderNameDialog.xaml`, `EnterPasswordDialog.xaml`, `PassphraseDialog.xaml` (Rev 2)
+
+**Rulebook**
+- A window that can't be resized must size to its content (`SizeToContent="Height"`), never a fixed Height. Theme colours: use names that exist in Dark.xaml / Light.xaml.
+
+**Session:** 2026-12-21
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-21-005 — After Empty Trash the sidebar still showed Trash's ▸, so it looked like nothing happened
 **Area:** UI / MainViewModel.EmptyFolderAsync, RunFolderOpAsync · FolderViewModel
 **Status:** ✅ Fixed (caret clears at once; full reload follows). Refresh button added (P1-21)
