@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Views/Dialogs/SettingsDialog.xaml
-     Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 8
+     Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 9
      Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 9: ▲ / ▼ buttons to change a rule's run order (FIX-2026-12-21-001).
      Rev 8: Appearance — colour palette cards, accent swatches show the selected
      one + a Windows accent swatch, email text size.
      Settings modal. Left rail of tabs, content swaps via Visibility binding.
@@ -505,6 +506,15 @@
                                                            Text="{Binding Converter={StaticResource RuleSummary}}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <!-- Run order (FIX-2026-12-21-001). Shift+click: top / bottom of the group. -->
+                                                <Button Style="{StaticResource SubtleButton}" Content="▲"
+                                                        Padding="8,5" Tag="{Binding}" Click="MoveRuleUp_Click"
+                                                        ToolTip="Move up: runs earlier. Shift+click: to the top of this group"
+                                                        AutomationProperties.Name="Move rule up" />
+                                                <Button Style="{StaticResource SubtleButton}" Content="▼"
+                                                        Margin="2,0,6,0" Padding="8,5" Tag="{Binding}" Click="MoveRuleDown_Click"
+                                                        ToolTip="Move down: runs later. Shift+click: to the bottom of this group"
+                                                        AutomationProperties.Name="Move rule down" />
                                                 <Button Padding="10,5" Tag="{Binding}" Click="PauseRule_Click"
                                                         AutomationProperties.Name="Pause or resume this rule">
                                                     <Button.Style>

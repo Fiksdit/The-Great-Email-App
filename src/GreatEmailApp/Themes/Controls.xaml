@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Themes/Controls.xaml
-     Created: 2026-04-29 | Revised: 2026-05-13 | Rev: 2
-     Changed by: Claude Opus 4.7 on behalf of James Reed
+     Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 3
+     Changed by: Claude Opus 5.5 on behalf of James Reed
+     Rev 3: ComboBox template gets PART_EditableTextBox for IsEditable (FIX-2026-12-21-002).
      Shared control styles. Aim: Fluent feel without depending on WinUI/MahApps. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -221,6 +222,26 @@
                                           VerticalAlignment="Center"
                                           HorizontalAlignment="Left"
                                           TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <!-- Editable ComboBoxes (rule editor's folder box) need this part,
+                             or their text is invisible and can't be typed (FIX-2026-12-21-002). -->
+                        <TextBox x:Name="PART_EditableTextBox"
+                                 Visibility="Collapsed"
+                                 IsReadOnly="{TemplateBinding IsReadOnly}"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{TemplateBinding Foreground}"
+                                 CaretBrush="{TemplateBinding Foreground}"
+                                 FontSize="{TemplateBinding FontSize}"
+                                 Margin="{TemplateBinding Padding}" Padding="0"
+                                 VerticalAlignment="Center"
+                                 HorizontalAlignment="Stretch">
+                            <TextBox.Template>
+                                <ControlTemplate TargetType="TextBox">
+                                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                                  HorizontalScrollBarVisibility="Hidden"
+                                                  VerticalScrollBarVisibility="Hidden" />
+                                </ControlTemplate>
+                            </TextBox.Template>
+                        </TextBox>
                         <ToggleButton x:Name="ToggleBtn"
                                       Style="{StaticResource ComboBoxToggleButton}"
                                       Grid.Column="2"
@@ -259,6 +280,11 @@
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden" />
+                            <Setter TargetName="PART_EditableTextBox" Property="Margin" Value="10,5,30,5" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

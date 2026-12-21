@@ -4,6 +4,76 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-21-001 — Rule priority switch undone by sync; new rules always landed at the bottom
+**Area:** Core / SyncCoordinator.MergeRules · new `Rules/RuleOrder.cs` · Settings › Rules
+**Status:** ✅ Fixed in code and tests (7 new, 190/190). Rules re-set in the app on Nitro and pushed to the cloud. ALNW needs this build
+**Priority:** P1 (Federated mail stopped getting the priority mark; a rule could never run)
+
+**Symptom**
+- ALNW stopped marking Federated mail. Nitro's 4 "flag" rules all had Value `''` (plain Flag for review), not `priority`.
+- Mara Martyniuk's rule could not be added in a useful place: new rules go to the bottom, below "Federated: everything else" (stop on match), so it would never run.
+
+**Replicate**
+1. Change a rule's Value in rules.json without bumping UpdatedAt; sync from another PC: the older cloud copy wins back.
+2. Add a rule on PC A, move it up (no way to), sync to PC B: B appends it at the bottom.
+
+**Root cause**
+- The 11/27 switch (FIX-2026-11-27-003, "Migration") edited the 4 rules' Value but left UpdatedAt at 11/25, so MergeRules (newer UpdatedAt wins) kept the cloud's plain-Flag copies.
+- MergeRules appended cloud-only rules and kept local order; there was no way to reorder rules at all.
+
+**Tried**
+- Nothing failed. Found by comparing Nitro's rules.json with the fix log.
+
+**Fix**
+- MergeRules: a rule taken from the cloud (new, or newer) is placed right after its predecessor in the cloud list. Local-wins rules stay put.
+- Settings › Rules: ▲ / ▼ per rule (within its category group; Shift+click to the top/bottom of the group). A move bumps UpdatedAt so it syncs.
+- In the app on Nitro: Travis Malone, Cheryl Buist, Required Action, Missouri DOR → Mark priority (DOR renamed "(priority)"). New "Federated: Mara Martyniuk" (priority, to INBOX.Federated.Mara Martyniuk) and "Federated: Helpdesk (Quickbase)" (to INBOX.Federated.Helpdesk), both moved above "everything else". Cloud push 2026-12-21 17:17:59Z.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Sync/SyncCoordinator.cs` (Rev 9), `src/GreatEmailApp.Core/Rules/RuleOrder.cs` (new)
+- `src/GreatEmailApp/ViewModels/SettingsViewModel.cs` (Rev 13), `Views/Dialogs/SettingsDialog.xaml(.cs)` (Rev 9)
+- `tests/GreatEmailApp.Tests/RuleOrderTests.cs` (new)
+
+**Rulebook**
+- Any change to a synced rule, by hand or by script, must bump its UpdatedAt, or sync quietly undoes it. Rule order now syncs only through UpdatedAt.
+- An app started from Claude's shell runs inside Claude's private AppData copy: its local saves never reach the real files (mail-server and cloud changes do). Have the owner start the app for any local change.
+
+**Session:** 2026-12-21
+**Commit:** _pending_
+
+---
+
+## FIX-2026-12-21-002 — Rule editor's "Move to folder" box blank and untypable
+**Area:** UI / Themes/Controls.xaml ComboBox template
+**Status:** ✅ Fixed (checked in the app: existing folders show; typed paths saved for Mara and Helpdesk)
+**Priority:** P2
+
+**Symptom**
+- Editing a rule showed an empty "Move to folder" box, so a new rule's folder couldn't be seen or typed.
+
+**Replicate**
+1. Settings › Rules › Edit on any Move-to-folder rule: the folder box is empty.
+
+**Root cause**
+- The app's ComboBox template had no `PART_EditableTextBox`, so an `IsEditable` ComboBox shows nothing. The value was still stored (Save reads `Text`), so existing rules were not damaged.
+
+**Tried**
+- Nothing failed; cancelled the first edit before saving to check the code.
+
+**Fix**
+- Template gets a borderless `PART_EditableTextBox`, shown only when `IsEditable` (content presenter hidden then).
+
+**Files changed**
+- `src/GreatEmailApp/Themes/Controls.xaml` (Rev 3)
+
+**Rulebook**
+- A custom ComboBox template must include `PART_EditableTextBox` if any ComboBox using it is editable.
+
+**Session:** 2026-12-21
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-18-002 — Title-bar search: typed text cut off, and every search said "No matches."
 
 **Area:** `Controls/TitleBar.xaml(.cs)` · search box; `Search/SqliteMessageCache.cs`

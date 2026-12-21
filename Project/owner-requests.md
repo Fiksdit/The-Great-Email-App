@@ -29,6 +29,16 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-21 — Rules mark priority, not flag; Mara and other Federated folders; spam review
+> "nothing should be flagged with a rule, only marked priority, so those all still need changed, Then we need to do our normal analysis of the spam emails, as there were a few that were still getting through this morning, and set Mara as a priority flag, with the others."
+
+> "A the code fix, but also add a folder for Mara, and move messages there as well, any federated account that we have had 5 or more messages from in the last 2 months can probably have its own folder if any of them don't already have it besides mara."
+
+> On keeping "Flag for review" as a rule action: "never is more a right now while we set things up, but I might add the flagged rules to messages that are not priority, but I should review at some point, for example amazon and ebay orders ... or a bank statement would be another good example, but something like a past due notice would be priority"
+
+- **Meaning:** Priority = look at it now (e.g. a past-due notice). Flagged = review at some point, not urgent (e.g. Amazon/eBay orders, bank statements). For now no rule plain-flags.
+- **Went to:** the 4 flag rules (Travis Malone, Cheryl Buist, Required Action, Missouri DOR) switched to Mark priority. The 11/27 switch (FIX-2026-11-27-003) had been undone by sync because UpdatedAt wasn't bumped. Rules list gets Move up / Move down, and sync keeps a rule's position.
+
 ### 2026-12-18 — Easier splitters; Appearance choices before Pam's design pass
 > "the drag to resize the account, list and preview windows has a very narrow "grab" area ... can we make it so it has a larger space to grab"
 

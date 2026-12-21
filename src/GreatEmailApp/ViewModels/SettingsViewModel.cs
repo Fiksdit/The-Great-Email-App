@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/SettingsViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 12
+// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 13
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 13: MoveRule (rule run order, FIX-2026-12-21-001).
 // Rev 12: Appearance — colour palettes, Windows accent, selected-swatch state,
 // density applies live.
 
@@ -628,6 +629,17 @@ public partial class SettingsViewModel : ObservableObject
             ManagedRules.RemoveAt(idx);
             ManagedRules.Insert(idx, r);
         }
+    }
+
+    /// <summary>Move a rule up/down the run order within its category
+    /// (toEnd: to the top/bottom of the category). FIX-2026-12-21-001.</summary>
+    public void MoveRule(MailRule r, bool up, bool toEnd)
+    {
+        var list = ManagedRules.ToList();
+        if (!GreatEmailApp.Core.Rules.RuleOrder.Move(list, r, up, toEnd)) return;
+        _rulesStore.Save(list);
+        ManagedRules.Clear();
+        foreach (var x in list) ManagedRules.Add(x);
     }
 
     // --------------------------------------------------------------------- //

@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/SettingsDialog.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 8
+// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 9
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 9: Move rule up / down (FIX-2026-12-21-001).
 // Rev 8: Palette_Click / EmailSize_Click (Appearance); detach VM from App events on close.
 
 using System.Diagnostics;
@@ -138,6 +139,15 @@ public partial class SettingsDialog : Window
     private void PauseRule_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button b && b.Tag is GreatEmailApp.Core.Models.MailRule r) _vm.ToggleRule(r);
+    }
+
+    private void MoveRuleUp_Click(object sender, RoutedEventArgs e) => MoveRule(sender, up: true);
+    private void MoveRuleDown_Click(object sender, RoutedEventArgs e) => MoveRule(sender, up: false);
+
+    private void MoveRule(object sender, bool up)
+    {
+        if (sender is Button b && b.Tag is GreatEmailApp.Core.Models.MailRule r)
+            _vm.MoveRule(r, up, toEnd: (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0);
     }
 
     private void RunRulesNow_Click(object sender, RoutedEventArgs e)

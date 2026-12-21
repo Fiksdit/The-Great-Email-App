@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Sync/SyncCoordinator.cs
-// Created: 2026-04-30 | Revised: 2026-11-21 | Rev: 8
+// Created: 2026-04-30 | Revised: 2026-12-21 | Rev: 9
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 9: MergeRules keeps the cloud position of a rule it takes (FIX-2026-12-21-001).
 //
 // Glue between local saves, sign-in events, window focus, and Firestore.
 // Sits above the stores + IFirestoreSyncService and lets the rest of the app
@@ -403,7 +404,11 @@ public sealed class SyncCoordinator : IDisposable
     /// stays deleted unless it was edited after the deletion. A rule simply
     /// missing from one side is KEPT — "missing" usually means that PC never
     /// had it (an older client, or one that hasn't pulled yet), not a delete.
-    /// Local order is kept; rules only the cloud has are appended.
+    /// Rules run in list order, so position matters (FIX-2026-12-21-001):
+    /// a rule taken from the cloud (new here, or newer there) goes right
+    /// after the rule that comes before it in the cloud list, not at the
+    /// bottom. Moving a rule bumps its UpdatedAt, so a move syncs too.
+    /// Rules where the local copy wins keep their local position.
     /// </summary>
     public static (List<MailRule> Rules, Dictionary<string, DateTimeOffset> Deleted) MergeRules(
         IReadOnlyList<MailRule> local, IReadOnlyList<MailRule> remote,
@@ -415,14 +420,29 @@ public sealed class SyncCoordinator : IDisposable
             if (!deleted.TryGetValue(id, out var mine) || at > mine) deleted[id] = at;
 
         var merged = local.ToList();
-        foreach (var r in remote)
+        for (var k = 0; k < remote.Count; k++)
         {
+            var r = remote[k];
             var i = merged.FindIndex(m => m.Id == r.Id);
-            if (i < 0) merged.Add(r);
-            else if (r.UpdatedAt > merged[i].UpdatedAt) merged[i] = r;
+            if (i >= 0 && r.UpdatedAt <= merged[i].UpdatedAt) continue; // local wins, stays put
+            if (i >= 0) merged.RemoveAt(i);
+            merged.Insert(InsertIndexAfterRemotePredecessor(merged, remote, k), r);
         }
         merged.RemoveAll(r => deleted.TryGetValue(r.Id, out var at) && at >= r.UpdatedAt);
         return (merged, deleted);
+    }
+
+    /// <summary>Index just after the nearest rule before remote[k] in the cloud
+    /// list that is also in <paramref name="merged"/>; 0 when there is none.</summary>
+    private static int InsertIndexAfterRemotePredecessor(
+        List<MailRule> merged, IReadOnlyList<MailRule> remote, int k)
+    {
+        for (var p = k - 1; p >= 0; p--)
+        {
+            var at = merged.FindIndex(m => m.Id == remote[p].Id);
+            if (at >= 0) return at + 1;
+        }
+        return 0;
     }
 
     private static bool SameRules(IReadOnlyList<MailRule> a, IReadOnlyList<MailRule> b) =>
