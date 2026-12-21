@@ -4,6 +4,39 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-21-004 — Empty Trash left the folders inside Trash
+**Area:** Core / ImapService.EmptyFolderAsync · MainViewModel.EmptyFolderAsync
+**Status:** ✅ Fixed; checked on the server with a throwaway folder. Not yet run on the real Trash
+**Priority:** P3
+
+**Symptom**
+- Right-click Trash › Empty folder removed the messages, but the two folders inside Trash (Justin, 51 emails; test) stayed.
+
+**Replicate**
+1. Have a folder inside Trash. Empty Trash: the folder and its mail remain.
+
+**Root cause**
+- Empty only flagged and expunged the folder's own messages; subfolders were never part of it. Not a bug in the code, a gap: the owner expects Empty Trash to clear everything in Trash.
+
+**Tried**
+- Nothing failed.
+
+**Fix**
+- `EmptyFolderAsync(..., deleteSubfolders)`: empties and deletes every subfolder, deepest first, then empties the folder. Used only for Trash; other folders keep their subfolders. The confirmation names the folders and their email counts.
+- Checked: created INBOX.tgea-selftest with a child, emptied it: child gone, parent kept; test folder removed.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Services/IImapService.cs` (Rev 8), `ImapService.cs` (Rev 15)
+- `src/GreatEmailApp/ViewModels/MainViewModel.cs` (Rev 26)
+
+**Rulebook**
+- none
+
+**Session:** 2026-12-21
+**Commit:** _pending_
+
+---
+
 ## FIX-2026-12-21-003 — Fake IRS refund email reached the Inbox as only "Suspicious"
 **Area:** Core / Spam/SpamFilter.cs · check 4g'
 **Status:** ✅ Fixed in code and tests (194/194). Active on Nitro after the next rebuild and restart; `@servermail.com` blocked now

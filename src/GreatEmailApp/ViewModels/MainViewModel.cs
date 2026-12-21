@@ -4,6 +4,7 @@
 // Rev 26: learn as you go (P2-1h): moves into a folder are counted per sender;
 //         after two, a banner offers "Always file mail from X here?".
 //         Right-click → Create rule… opens the quick pop-up (P2-1i) first.
+//         Empty Trash also deletes the folders inside Trash (named in the confirm).
 // Rev 25: Zoom now drives the email zoom and is saved (AppSettings.Zoom); it
 //         used to be a plain field the slider changed with no effect.
 // Rev 24: multi-select (P1-12): Ctrl/Shift+click and Ctrl+A select several rows
@@ -2118,23 +2119,35 @@ public partial class MainViewModel : ObservableObject
         var accountVm = Accounts.FirstOrDefault(a => a.Model.Id == folder.Model.AccountId);
         if (accountVm is null) return;
 
+        // Empty Trash also removes the folders inside Trash (owner, 2026-12-21).
+        // Other folders keep their subfolders: emptying "Vendors" must not
+        // delete "Vendors › Valor".
+        var isTrash = folder.Model.Special == SpecialFolder.Deleted;
+        var nested = new List<FolderViewModel>();
+        if (isTrash) CollectDescendants(folder, nested);
+        var folderLine = nested.Count == 0 ? "" :
+            $"\n\nAlso deleted, with everything in them: {(nested.Count == 1 ? "the folder" : $"its {nested.Count} folders")} " +
+            string.Join(", ", nested.Select(f => f.Model.TotalCount > 0 ? $"{f.Name} ({f.Model.TotalCount} emails)" : f.Name)) + ".";
+
         var confirm = MessageBox.Show(
-            $"Permanently delete every message in \"{folder.Name}\"?\n\n" +
+            $"Permanently delete every message in \"{folder.Name}\"?{folderLine}\n\n" +
             "This empties the folder on the server. This cannot be undone.",
-            "Empty folder", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+            isTrash ? "Empty Trash" : "Empty folder", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
             MessageBoxResult.Cancel);
         if (confirm != MessageBoxResult.OK) return;
 
-        var wasSelected = SelectedFolder == folder;
+        var wasSelected = SelectedFolder == folder || nested.Contains(SelectedFolder!);
         await RunFolderOpAsync(accountVm, $"Emptying \"{folder.Name}\"…",
             async (account, password, ct) =>
             {
-                var r = await _imap.EmptyFolderAsync(account, password, folder.Model.FullPath, ct);
+                var r = await _imap.EmptyFolderAsync(account, password, folder.Model.FullPath, ct,
+                    deleteSubfolders: isTrash);
                 if (r is Result<int>.Ok)
-                    _ = App.MessageCache.PruneFolderAsync(account.Id, folder.Model.FullPath,
-                        Array.Empty<uint>(), complete: true);
+                    foreach (var path in nested.Select(f => f.Model.FullPath).Append(folder.Model.FullPath))
+                        _ = App.MessageCache.PruneFolderAsync(account.Id, path, Array.Empty<uint>(), complete: true);
                 return r is Result<int>.Ok ok
-                    ? (true, $"Emptied \"{folder.Name}\" ({ok.Value} message(s) removed).")
+                    ? (true, $"Emptied \"{folder.Name}\" ({ok.Value} message(s) removed" +
+                             (nested.Count > 0 ? $", {nested.Count} folder(s) deleted)." : ")."))
                     : (false, $"Empty failed: {((Result<int>.Fail)r).Error}");
             });
 
@@ -2144,6 +2157,11 @@ public partial class MainViewModel : ObservableObject
             Messages.Clear();
             SelectedMessage = null;
         }
+    }
+
+    private static void CollectDescendants(FolderViewModel f, List<FolderViewModel> sink)
+    {
+        foreach (var c in f.Children) { sink.Add(c); CollectDescendants(c, sink); }
     }
 
     /// <summary>Shared scaffolding for folder CRUD: pulls creds, runs the op,

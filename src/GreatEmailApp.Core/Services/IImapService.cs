@@ -1,7 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Services/IImapService.cs
 // Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 8
 // Changed by: Claude Opus 5.5 on behalf of James Reed
-// Rev 8: ListFolderSendersAsync + FolderSender (rule learning, P2-1h).
+// Rev 8: ListFolderSendersAsync + FolderSender (rule learning, P2-1h);
+//        EmptyFolderAsync deleteSubfolders (Empty Trash).
 // Rev 7: MoveManyAsync — move a selection or a whole folder in one connection (P1-12, P1-18).
 // Rev 6: FetchBodiesAsync — prefetch many bodies over one connection (P1-17).
 // Rev 5: MarkAllSeenAsync.
@@ -146,9 +147,11 @@ public interface IImapService
         string folderFullPath, CancellationToken ct = default);
 
     /// <summary>Mark every message in the folder \Deleted and expunge. The folder
-    /// itself remains. Returns the count of messages removed.</summary>
+    /// itself remains. With <paramref name="deleteSubfolders"/> (Empty Trash),
+    /// every folder inside it is emptied and deleted too, deepest first.
+    /// Returns the count of messages removed.</summary>
     Task<Result<int>> EmptyFolderAsync(Account account, string password,
-        string folderFullPath, CancellationToken ct = default);
+        string folderFullPath, CancellationToken ct = default, bool deleteSubfolders = false);
 
     /// <summary>
     /// Search every selectable folder in the account for messages whose From

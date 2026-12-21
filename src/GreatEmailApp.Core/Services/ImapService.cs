@@ -2,6 +2,7 @@
 // Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 15
 // Changed by: Claude Opus 5.5 on behalf of James Reed
 // Rev 15: ListFolderSendersAsync — senders of every folder over one connection (P2-1h).
+//         EmptyFolderAsync(deleteSubfolders): Empty Trash removes the folders inside it.
 // Rev 14: MoveManyAsync — selection / whole-folder moves over one connection (P1-12, P1-18).
 // Rev 13: FetchBodiesAsync — prefetch bodies over one connection for instant preview (P1-17).
 // Rev 12: no Sent copy where the server saves its own (Gmail, Outlook.com / Microsoft 365);
@@ -475,7 +476,7 @@ public sealed class ImapService : IImapService
 
     public async Task<Result<int>> EmptyFolderAsync(
         Account account, string password, string folderFullPath,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool deleteSubfolders = false)
     {
         try
         {
@@ -483,19 +484,53 @@ public sealed class ImapService : IImapService
             await ConnectAndAuthenticateAsync(client, account, password, ct);
 
             var folder = await client.GetFolderAsync(folderFullPath, ct);
-            await folder.OpenAsync(FolderAccess.ReadWrite, ct);
+            int count = 0;
 
-            var uids = await folder.SearchAsync(SearchQuery.All, ct);
-            int count = uids.Count;
-            if (count > 0)
+            // Empty Trash takes the folders inside it too (owner, 2026-12-21:
+            // "the two folders that were in the trash stayed there"). Deepest
+            // first: servers refuse to delete a folder that still has children.
+            if (deleteSubfolders)
             {
-                await folder.AddFlagsAsync(uids, MessageFlags.Deleted, silent: true, ct);
-                await folder.ExpungeAsync(ct);
+                var nested = new List<IMailFolder>();
+                await CollectSubfoldersAsync(folder, nested, ct);
+                foreach (var sub in nested.OrderByDescending(f => f.FullName.Length))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if ((sub.Attributes & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0)
+                    {
+                        await sub.OpenAsync(FolderAccess.ReadWrite, ct);
+                        count += await DeleteAllInOpenFolderAsync(sub, ct);
+                        await sub.CloseAsync(expunge: false, ct);
+                    }
+                    await UnsubscribeQuietlyAsync(sub, ct);
+                    await sub.DeleteAsync(ct);
+                }
             }
+
+            await folder.OpenAsync(FolderAccess.ReadWrite, ct);
+            count += await DeleteAllInOpenFolderAsync(folder, ct);
             await client.DisconnectAsync(true, ct);
             return Result.Ok(count);
         }
         catch (Exception ex) { return Result.Fail<int>(SanitizeError(ex), ex); }
+    }
+
+    private static async Task<int> DeleteAllInOpenFolderAsync(IMailFolder folder, CancellationToken ct)
+    {
+        var uids = await folder.SearchAsync(SearchQuery.All, ct);
+        if (uids.Count == 0) return 0;
+        await folder.AddFlagsAsync(uids, MessageFlags.Deleted, silent: true, ct);
+        await folder.ExpungeAsync(ct);
+        return uids.Count;
+    }
+
+    private static async Task CollectSubfoldersAsync(IMailFolder parent, List<IMailFolder> output, CancellationToken ct)
+    {
+        foreach (var c in await parent.GetSubfoldersAsync(false, ct))
+        {
+            output.Add(c);
+            await CollectSubfoldersAsync(c, output, ct);
+        }
     }
 
     public async Task<Result<bool>> DeletePermanentlyAsync(
