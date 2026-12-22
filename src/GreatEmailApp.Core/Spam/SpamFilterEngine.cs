@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-04 | Rev: 11
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-05-15 | Revised: 2026-12-22 | Rev: 12
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 12: IsSelfSpoof waits for that address's own Sent scan, and an account
+// added mid-session gets scanned (FIX-2026-12-22-002).
 // Rev 11: passes a SpamContext (own addresses, Sent-mail name words, known
 // companies) to the filter; brand-in-text catches count as the Brand layer.
 //
@@ -463,6 +465,11 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _ownNameWords =
         new(StringComparer.OrdinalIgnoreCase);
 
+    // Own addresses whose Sent mail has been read this session, so the names
+    // used on them are in _ownNameWords. Set after the names are added.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _sentNamesReadFor =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private static IEnumerable<string> NameWords(string? name) =>
         EmailRegex.Replace(name ?? "", " ")
             .Split(new[] { ' ', ',', '.', '(', ')', '"', '\'', '-', '|', '<', '>' }, StringSplitOptions.RemoveEmptyEntries)
@@ -472,8 +479,9 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     /// FIX-2026-12-02-002: mail "from" one of the user's own addresses under a
     /// name the user never sends as ("Digital License Center" from
     /// jreed@fiksdit.com) is spoofed. Real self-mail carries no name, the bare
-    /// address, or a name seen on the user's Sent mail. Judged only once the
-    /// Sent scan has learned those names.
+    /// address, or a name seen on the user's Sent mail. Judged only once
+    /// that address's own Sent mail has been read: with only the other accounts
+    /// read, "Fiks'd IT" from a just-added info@ looked spoofed (FIX-2026-12-22-002).
     /// </summary>
     internal bool IsSelfSpoof(Message m) // internal: unit tests
     {
@@ -481,6 +489,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         var addr = (m.SenderEmail ?? "").Trim();
         if (!_accounts.LoadAll().Any(a => addr.Equals(a.EmailAddress, StringComparison.OrdinalIgnoreCase)))
             return false;
+        if (!_sentNamesReadFor.ContainsKey(addr)) return false;
         var words = NameWords(m.Sender).ToList();
         if (words.Count == 0) return false; // no name, or just an address
         return !words.Any(_ownNameWords.ContainsKey);
@@ -488,6 +497,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
 
     // Set once this session's Sent rescan (or the first-run bootstrap) has
     // reached every account; until then each poll retries the missing ones.
+    // An account added later is picked up by the unscanned check below.
     private bool _sentRescanDone;
     private DateTimeOffset? _sentRescanStarted;
 
@@ -504,12 +514,12 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             // trusted, so the learning filter kept moving its replies to spam.
             var startCfg = _configStore.Load();
             bool bootstrap = NeedsBootstrap(startCfg);
-            if (!bootstrap && _sentRescanDone) return;
+            var accounts = _accounts.LoadAll();
+            if (!bootstrap && _sentRescanDone && accounts.All(a => _bootstrapScanned.Contains(a.Id))) return;
             _sentRescanStarted ??= DateTimeOffset.UtcNow;
             var since = bootstrap ? null : startCfg.TrustedSentScanThrough?.AddDays(-1);
 
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var accounts = _accounts.LoadAll();
 
             // Never trust the user's own addresses: spoofed "from yourself"
             // mailbox-quota phishing is a known pattern, and a self-addressed
@@ -534,7 +544,12 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
                 if (folders is not Result<List<Folder>>.Ok foldersOk) { complete = false; continue; }
 
                 var sent = FindSent(foldersOk.Value);
-                if (sent is null) { _bootstrapScanned.Add(account.Id); continue; } // nothing to learn from — still counts as scanned
+                if (sent is null) // nothing to learn from — still counts as scanned
+                {
+                    _bootstrapScanned.Add(account.Id);
+                    _sentNamesReadFor.TryAdd(account.EmailAddress.Trim(), 0);
+                    continue;
+                }
 
                 // Pull a generous slice — first 500 Sent envelopes is plenty
                 // to seed a useful trust list without dragging on for minutes.
@@ -556,6 +571,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
                         if (!own.Contains(addr)) found.Add(addr);
                     }
                 }
+                _sentNamesReadFor.TryAdd(account.EmailAddress.Trim(), 0);
             }
 
             // Re-load right before saving and MERGE, so edits made in Settings

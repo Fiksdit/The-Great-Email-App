@@ -1,6 +1,7 @@
 // FILE: tests/GreatEmailApp.Tests/SpamFilterEngineTests.cs
-// Created: 2026-12-03 | Revised: 2026-12-03 | Rev: 1
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-03 | Revised: 2026-12-22 | Rev: 2
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: an account added mid-session (FIX-2026-12-22-002).
 //
 // SpamFilterEngine — trusting recipients and the Sent-folder rescan
 // (FIX-2026-12-02-003), the from-yourself spoof check (FIX-2026-12-02-002),
@@ -121,6 +122,36 @@ public class SpamFilterEngineTests
         });
         await rig.Engine.BootstrapTrustedSendersAsync();
         Assert.Equal(spoof, rig.Engine.IsSelfSpoof(Make.Msg(name, email)));
+    }
+
+    [Fact]
+    public async Task SelfSpoof_AccountAddedMidSession_WaitsForItsOwnSentMail()
+    {
+        // FIX-2026-12-22-002: info@ was added after the session's Sent scan, and
+        // its "Fiks'd IT" daily reports to jreed@ went to spam as spoofed.
+        const string info = "info@fiksdit.com";
+        var accounts = new MemAccountStore(OwnAccount);
+        var (svc, fake) = FakeImap.Create();
+        fake.Handlers["ListFoldersAsync"] = _ => Task.FromResult<Result<List<Folder>>>(Result.Ok(new List<Folder>
+            { new() { Id = "s", Name = "Sent", FullPath = "INBOX.Sent", Special = SpecialFolder.Sent } }));
+        fake.Handlers["ListMessagesAsync"] = args => Task.FromResult<Result<List<Message>>>(Result.Ok(new List<Message>
+        {
+            ((Account)args[0]!).EmailAddress == info
+                ? Make.Msg("Fiks'd IT Corp", info, to: "a@client.com")
+                : Make.Msg("James Reed", Own, to: "b@client.com"),
+        }));
+        var engine = new SpamFilterEngine(new MemSpamStore(new SpamFilterConfig { TrustedBootstrapDone = true, TrustedSenders = { "x@y.com" } }),
+            new SpamFilter(), accounts, new MemCredentialStore(), svc, new IdlePoller(),
+            Path.Combine(Path.GetTempPath(), $"tgea-test-model-{Guid.NewGuid():N}.json"));
+
+        await engine.BootstrapTrustedSendersAsync();
+        accounts.Add(Make.Account(info));
+        Assert.False(engine.IsSelfSpoof(Make.Msg("Fiks'd IT", info)));                 // not read yet: don't judge
+        Assert.True(engine.IsSelfSpoof(Make.Msg("Digital License Center", Own)));      // jreed@ still protected
+
+        await engine.BootstrapTrustedSendersAsync();                                   // next poll reads info@'s Sent
+        Assert.False(engine.IsSelfSpoof(Make.Msg("Fiks'd IT", info)));
+        Assert.True(engine.IsSelfSpoof(Make.Msg("Digital License Center", info)));     // and now info@ is protected too
     }
 
     // ----- ApplyAsync ----- //

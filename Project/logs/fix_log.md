@@ -4,6 +4,38 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-22-002 — Own daily reports went to spam as "fake from yourself"
+**Area:** Spam / SpamFilterEngine (IsSelfSpoof, BootstrapTrustedSendersAsync)
+**Status:** ✅ Fixed; covered by a unit test, not re-tried by adding a real account
+**Priority:** P2 (real mail in spam)
+
+**Symptom**
+- 2026-12-22 ~11:02: 10 "Fiks'd IT Corp — Daily Report" emails (info@ to jreed@) moved to All Spam/TGEA. spam-stats.json layer: Fake "from yourself".
+
+**Replicate**
+1. With the app running, add an account whose Sent name differs from the other accounts' (info@, "Fiks'd IT").
+2. Unread mail from that address in any Inbox is judged spoofed at the next poll.
+
+**Root cause**
+- IsSelfSpoof judged as soon as ANY account's Sent names were known, not the sender account's own.
+- BootstrapTrustedSendersAsync returned early once the session's scan was done, so an account added later was never read until a restart.
+
+**Tried**
+- Nothing else; fixed on first attempt. (First guess, that the reports were moved along with a marked-as-spam email, was wrong: spam-stats.json names the layer.)
+
+**Fix**
+- IsSelfSpoof returns false until that address's own Sent mail has been read (_sentNamesReadFor).
+- The scan runs again while any account is unscanned.
+- The Daily Reports also have a rule now (→ Fiksd IT Business › Daily Emails), and rules run before the spam filter.
+
+**Files changed**
+- src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs (Rev 12)
+- tests/GreatEmailApp.Tests/SpamFilterEngineTests.cs (Rev 2), Fakes.cs
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-22-001 — Cold pitches got through the spam filter
 **Area:** Spam / SpamFilter, ImapService.ListMessagesAsync, Message
 **Status:** ✅ Fixed; replayed on 4,482 filed messages since June: 22 caught, all spam, no good mail

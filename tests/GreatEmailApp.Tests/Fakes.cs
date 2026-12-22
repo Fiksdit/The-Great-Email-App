@@ -51,6 +51,8 @@ internal sealed class MemAccountStore : IAccountStore
     public MemAccountStore(params Account[] accounts) => _accounts = accounts.ToList();
     public IReadOnlyList<Account> LoadAll() => _accounts;
     public void Save(IEnumerable<Account> accounts) { }
+    /// <summary>The user adds an account while the app is running.</summary>
+    public void Add(Account account) => _accounts.Add(account);
     public event EventHandler? Saved { add { } remove { } }
 }
 
