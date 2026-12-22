@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/FolderViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 6
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 7
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 7: UnreadSubfolders — which subfolders a collapsed badge is counting (FIX-2026-12-22-003).
 // Rev 6: ClearChildren — Empty Trash removes the caret at once (FIX-2026-12-21-005).
 // Rev 5: BadgeCount — a collapsed folder's badge includes unread mail in its
 // hidden subfolders (Federated › Cheryl Buist was invisible when collapsed).
@@ -60,6 +61,26 @@ public partial class FolderViewModel : ObservableObject
             sum += HiddenUnread(c);
         }
         return sum;
+    }
+
+    /// <summary>Every subfolder (any depth) with unread mail of its own, by the
+    /// same Junk rule as the badge, so the list always adds up to the chip.</summary>
+    public IEnumerable<FolderViewModel> UnreadSubfolders()
+    {
+        foreach (var c in Children)
+        {
+            if (c.HasUnread) yield return c;
+            foreach (var inner in c.UnreadSubfolders()) yield return inner;
+        }
+    }
+
+    /// <summary>Link text in the empty Unread list, e.g. "Helpdesk (1)".</summary>
+    public string UnreadLinkText => $"{Name} ({UnreadCount})";
+
+    /// <summary>Open every parent so this folder's row is visible in the sidebar.</summary>
+    public void ExpandParents()
+    {
+        for (var p = Parent; p is not null; p = p.Parent) p.IsExpanded = true;
     }
 
     partial void OnIsExpandedChanged(bool value) => OnUnreadChanged();

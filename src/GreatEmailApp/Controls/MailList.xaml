@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 12
-     Changed by: Claude Opus 5.5 on behalf of James Reed
+     Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 13
+     Changed by: Claude Opus 5.6 on behalf of James Reed
+     Rev 13: Priority pill; empty Unread list links to the subfolders with unread mail.
      Rev 12: "Always file mail from X here?" banner (P2-1h); "Create rule…" menu item (P2-1i).
      Rev 11: row spacing + avatar size follow Settings › Appearance › Density.
      Rev 10: Delete all button (P1-18); rows report mouse-up for multi-select drags (P1-12).
@@ -105,34 +106,10 @@
                         </Grid>
                     </Border>
 
-                    <DockPanel Margin="0,8,0,0">
-                    <!-- "Unflag all" / "Clear all priority" — only in the sidebar's
-                         all-folders Flagged / Priority views. Asks before acting. -->
-                    <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
-                            Padding="8,3" FontSize="11"
-                            Content="{Binding ClearAllMarksLabel}"
-                            Command="{Binding ClearAllMarksCommand}"
-                            Visibility="{Binding CanClearAllMarks, Converter={StaticResource BoolVis}}" />
-                    <!-- Delete all (P1-18): every email in the open folder to Trash after a
-                         confirm; reads "Empty Trash" in Trash (permanent, warns first). -->
-                    <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
-                            Padding="8,3" FontSize="11" Margin="0,0,4,0"
-                            Content="{Binding DeleteAllLabel}"
-                            AutomationProperties.Name="Move every message in this folder to Trash"
-                            ToolTip="Move every email in this folder to Trash"
-                            Command="{Binding DeleteAllInFolderCommand}"
-                            CommandParameter="{Binding SelectedFolder}"
-                            Visibility="{Binding CanDeleteAll, Converter={StaticResource BoolVis}}" />
-                    <!-- Bulk mark read: every unread message in the open folder, on
-                         the server, in one command. Shown while the folder has unread mail. -->
-                    <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
-                            Padding="8,3" FontSize="11" Margin="0,0,4,0"
-                            Content="Mark all read"
-                            AutomationProperties.Name="Mark all messages in this folder as read"
-                            Command="{Binding MarkFolderReadCommand}"
-                            CommandParameter="{Binding SelectedFolder}"
-                            Visibility="{Binding SelectedFolder.HasUnread, Converter={StaticResource BoolVis}, FallbackValue=Collapsed}" />
-                    <StackPanel Orientation="Horizontal">
+                    <!-- Pills, then the folder buttons. Wraps: in a narrow list the
+                         buttons drop to a second line instead of covering a pill. -->
+                    <WrapPanel Margin="0,8,0,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
                         <ToggleButton Style="{StaticResource FilterPill}" Content="All"
                                       IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=All, Mode=OneWay}"
                                       Click="Pill_Click" Tag="All" />
@@ -142,11 +119,42 @@
                         <ToggleButton Style="{StaticResource FilterPill}" Content="Flagged" Margin="4,0,0,0"
                                       IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=Flagged, Mode=OneWay}"
                                       Click="Pill_Click" Tag="Flagged" />
+                        <ToggleButton Style="{StaticResource FilterPill}" Content="Priority" Margin="4,0,0,0"
+                                      IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=Priority, Mode=OneWay}"
+                                      Click="Pill_Click" Tag="Priority" />
                         <!-- "Mentions" pill removed 2026-11-21: it was an unbacked
                              pass-through (showed everything). Re-add with a real
                              @-mention predicate if that feature is ever built. -->
                     </StackPanel>
-                    </DockPanel>
+                    <StackPanel Orientation="Horizontal">
+                    <!-- Bulk mark read: every unread message in the open folder, on
+                         the server, in one command. Shown while the folder has unread mail. -->
+                    <Button Style="{StaticResource SubtleButton}"
+                            Padding="8,3" FontSize="11" Margin="4,0,0,0"
+                            Content="Mark all read"
+                            AutomationProperties.Name="Mark all messages in this folder as read"
+                            Command="{Binding MarkFolderReadCommand}"
+                            CommandParameter="{Binding SelectedFolder}"
+                            Visibility="{Binding SelectedFolder.HasUnread, Converter={StaticResource BoolVis}, FallbackValue=Collapsed}" />
+                    <!-- Delete all (P1-18): every email in the open folder to Trash after a
+                         confirm; reads "Empty Trash" in Trash (permanent, warns first). -->
+                    <Button Style="{StaticResource SubtleButton}"
+                            Padding="8,3" FontSize="11" Margin="4,0,0,0"
+                            Content="{Binding DeleteAllLabel}"
+                            AutomationProperties.Name="Move every message in this folder to Trash"
+                            ToolTip="Move every email in this folder to Trash"
+                            Command="{Binding DeleteAllInFolderCommand}"
+                            CommandParameter="{Binding SelectedFolder}"
+                            Visibility="{Binding CanDeleteAll, Converter={StaticResource BoolVis}}" />
+                    <!-- "Unflag all" / "Clear all priority" — only in the sidebar's
+                         all-folders Flagged / Priority views. Asks before acting. -->
+                    <Button Style="{StaticResource SubtleButton}"
+                            Padding="8,3" FontSize="11"
+                            Content="{Binding ClearAllMarksLabel}"
+                            Command="{Binding ClearAllMarksCommand}"
+                            Visibility="{Binding CanClearAllMarks, Converter={StaticResource BoolVis}}" />
+                    </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -231,6 +239,25 @@
                         <Run Text="Show flagged from all folders" />
                     </Hyperlink>
                 </TextBlock>
+                <TextBlock HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="12"
+                           Visibility="{Binding ShowAllPriorityLink, Converter={StaticResource BoolVis}}">
+                    <Hyperlink Command="{Binding ShowPriorityCommand}" Foreground="{DynamicResource AccentBrush}">
+                        <Run Text="Show priority from all folders" />
+                    </Hyperlink>
+                </TextBlock>
+                <!-- One link per subfolder with unread mail (empty = nothing drawn). -->
+                <ItemsControl ItemsSource="{Binding UnreadElsewhere}" HorizontalAlignment="Center" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="12">
+                                <Hyperlink Command="{Binding DataContext.OpenUnreadFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           CommandParameter="{Binding}" Foreground="{DynamicResource AccentBrush}">
+                                    <Run Text="{Binding UnreadLinkText, Mode=OneWay}" />
+                                </Hyperlink>
+                            </TextBlock>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
             <ScrollViewer x:Name="MessageScroll"
                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

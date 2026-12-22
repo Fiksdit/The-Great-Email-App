@@ -4,6 +4,32 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-22-003 — Folder badge showed 1, Unread filter showed nothing
+**Area:** Mail list / MainViewModel.UpdateListEmptyState, FolderViewModel, MailList.xaml
+**Status:** ✅ Fixed; checked in the running app
+**Priority:** P3 (confusing, no mail lost)
+
+**Symptom**
+- 2026-12-22: Federated (collapsed) had a red 1; its Unread and Flagged filters were both empty.
+
+**Root cause**
+- The count was right: a collapsed folder's badge includes its subfolders (FIX-2026-12-04-003), and the unread email was in Federated › Helpdesk. The empty Unread list was a blank pane, so the badge looked wrong. Only the badge's tooltip explained it.
+
+**Tried**
+- Nothing else; fixed on first attempt. The server's unread count per folder was read first, to rule out a stale badge.
+
+**Fix**
+- An empty Unread list now names the subfolders holding the unread mail, as links ("Helpdesk (1)"). A link opens the parents in the sidebar and then the folder. If the folder's own unread mail is older than the 200 messages listed, it says so.
+- Added with it: a Priority filter beside Flagged, with a "Show priority from all folders" link when empty. The filters and folder buttons wrap to a second line in a narrow list.
+
+**Files changed**
+- src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 27), FolderViewModel.cs (Rev 7)
+- src/GreatEmailApp/Controls/MailList.xaml (Rev 13)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-22-002 — Own daily reports went to spam as "fake from yourself"
 **Area:** Spam / SpamFilterEngine (IsSelfSpoof, BootstrapTrustedSendersAsync)
 **Status:** ✅ Fixed; covered by a unit test, not re-tried by adding a real account

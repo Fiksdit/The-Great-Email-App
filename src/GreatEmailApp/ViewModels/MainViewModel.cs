@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 26
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 27
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 27: Priority pill. An empty Unread list says which subfolders hold the
+//         unread mail the badge counts, as links (FIX-2026-12-22-003).
 // Rev 26: learn as you go (P2-1h): moves into a folder are counted per sender;
 //         after two, a banner offers "Always file mail from X here?".
 //         Right-click → Create rule… opens the quick pop-up (P2-1i) first.
@@ -186,6 +188,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string listEmptyText = "";
     /// <summary>Show the "Show flagged from all folders" link under the empty text.</summary>
     [ObservableProperty] private bool showAllFlaggedLink;
+    /// <summary>Show the "Show priority from all folders" link under the empty text.</summary>
+    [ObservableProperty] private bool showAllPriorityLink;
+    /// <summary>Subfolders holding the unread mail an empty Unread list doesn't show.</summary>
+    [ObservableProperty] private IReadOnlyList<FolderViewModel> unreadElsewhere = Array.Empty<FolderViewModel>();
     // Why the last Flagged-view search came back short (no password, server error).
     private string _flaggedProblem = "";
     // True while the Flagged-view search runs. Separate from IsBusy, which a
@@ -204,6 +210,8 @@ public partial class MainViewModel : ObservableObject
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(Messages);
         var empty = view?.IsEmpty ?? Messages.Count == 0;
         OnPropertyChanged(nameof(CanClearAllMarks));
+        ShowAllPriorityLink = false;
+        UnreadElsewhere = Array.Empty<FolderViewModel>();
         if (empty && _flaggedLoading && MarkedView is { } loading)
         {
             // The all-folders search takes 10–15 s; a blank list looked like
@@ -218,7 +226,13 @@ public partial class MainViewModel : ObservableObject
             ShowAllFlaggedLink = false;
             return;
         }
-        if (MarkedView is { } mark)
+        if (IsMarkedViewActive && Messages.Count > 0)
+        {
+            // The list has mail; the pill or the search box is hiding all of it.
+            ListEmptyText = HasSearchText ? "No matches in this list." : $"No {Filter.ToLowerInvariant()} messages in this list.";
+            ShowAllFlaggedLink = false;
+        }
+        else if (MarkedView is { } mark)
         {
             ListEmptyText = string.IsNullOrEmpty(_flaggedProblem)
                 ? $"No {MarkNoun(mark)} messages in any folder."
@@ -229,6 +243,24 @@ public partial class MainViewModel : ObservableObject
         {
             ListEmptyText = "No flagged messages in this folder.";
             ShowAllFlaggedLink = true;
+        }
+        else if (Filter == "Priority" && !HasSearchText)
+        {
+            ListEmptyText = "No priority messages in this folder.";
+            ShowAllFlaggedLink = false;
+            ShowAllPriorityLink = true;
+        }
+        else if (Filter == "Unread" && !HasSearchText && SelectedFolder is { } folder)
+        {
+            // A collapsed folder's badge counts its subfolders too, so "nothing
+            // unread" here looked like a wrong badge. Say where the mail is.
+            UnreadElsewhere = folder.UnreadSubfolders().ToList();
+            ListEmptyText = folder.UnreadCount > 0
+                ? $"{folder.UnreadCount} unread in this folder, older than the messages listed here."
+                : UnreadElsewhere.Count > 0
+                    ? "No unread messages in this folder. The unread mail is in:"
+                    : "No unread messages in this folder.";
+            ShowAllFlaggedLink = false;
         }
         else
         {
@@ -272,6 +304,7 @@ public partial class MainViewModel : ObservableObject
         {
             "Unread"   => m.Unread,
             "Flagged"  => m.Flagged,
+            "Priority" => m.Priority,
             _          => true,  // "All" or anything unrecognized.
         };
         if (!passesPill) return false;
@@ -304,7 +337,7 @@ public partial class MainViewModel : ObservableObject
         App.ReadingZoomChanged += (_, _) => OnPropertyChanged(nameof(Zoom));
         LoadAccounts();
 
-        // Wire the All/Unread/Flagged pills to actually filter the list.
+        // Wire the All/Unread/Flagged/Priority pills to actually filter the list.
         // The pills set MainViewModel.Filter; OnFilterChanged below refreshes the
         // collection view so the predicate runs again. Without this hook the pills
         // toggled state but never hid anything.
@@ -433,6 +466,7 @@ public partial class MainViewModel : ObservableObject
                 }
             }
             Apply(accountVm.Folders);
+            if (changed > 0) UpdateListEmptyState();
             ActivityLog.Write("COUNT", $"{accountVm.Model.EmailAddress}: unread badges refreshed after rule moves, {changed} changed");
         }
         catch (OperationCanceledException) { }
@@ -1033,6 +1067,15 @@ public partial class MainViewModel : ObservableObject
             : $"Cleared {done}; failed for {string.Join("; ", errors)}";
     }
 
+    /// <summary>A folder link in the empty Unread list: show its row in the sidebar and open it.</summary>
+    [RelayCommand]
+    private async Task OpenUnreadFolderAsync(FolderViewModel? folder)
+    {
+        if (folder is null) return;
+        folder.ExpandParents();
+        await SelectFolderAsync(folder);
+    }
+
     [RelayCommand]
     private async Task SelectFolderAsync(FolderViewModel? folder)
     {
@@ -1512,6 +1555,7 @@ public partial class MainViewModel : ObservableObject
             {
                 match.Model.UnreadCount = Math.Max(0, match.Model.UnreadCount + delta);
                 match.OnUnreadChanged();
+                UpdateListEmptyState();
                 return;
             }
         }
