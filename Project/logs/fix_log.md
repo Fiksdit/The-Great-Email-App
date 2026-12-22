@@ -4,6 +4,35 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-22-001 — Cold pitches got through the spam filter
+**Area:** Spam / SpamFilter, ImapService.ListMessagesAsync, Message
+**Status:** ✅ Fixed; replayed on 4,482 filed messages since June: 22 caught, all spam, no good mail
+**Priority:** P2 (spam in the Inbox)
+
+**Symptom**
+- 2026-12-22 morning, jreed@ Inbox: "Re: James, quick question" (business capital, shieldsmartnetwork.co) and "your followers" (thetrendgramconnect.co). About 20 more of the same kind were already in INBOX and INBOX.Questions.
+
+**Replicate**
+1. Classify either message: no brand, no caps, no keyword, name matches the address. Score 0–25.
+
+**Root cause**
+- Cold pitches pose as nothing, so no existing check fired. What they share: no DKIM signature (Authentication-Results dkim=none), a fake "Re:" (no reply headers, or a reply only to the sender's own earlier pitch), and loan / follower pitch words. They rotate domains (mytrendgramattract.co, gotrendgramsignal.co, ...), so blocking domains doesn't hold.
+
+**Tried**
+- First version counted any In-Reply-To as a real reply. Replay missed Melissa's email: it replies to her own earlier pitch. Now a reply counts only if it points at someone else's message.
+
+**Fix**
+- ListMessagesAsync fetches References + Authentication-Results; Map sets Message.IsReply (ImapService.IsRealReply) and DkimSigned (null when unknown, so cache rows and search hits are never judged).
+- SpamFilter 4l–4n, 40 each, skipped for own domains and companies the user knows: unsigned, fake "Re:" (eBay member messages exempt), pitch words in the subject (25 in the preview). Two together reach the 70 threshold.
+
+**Files changed**
+- src/GreatEmailApp.Core/Models/Message.cs (Rev 4), Services/ImapService.cs (Rev 16), Spam/SpamFilter.cs (Rev 6)
+- tests/GreatEmailApp.Tests/ColdPitchSpamTests.cs (new, 13 tests)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-21-006 — Folder name window cut off its OK and Cancel buttons
 **Area:** UI / FolderNameDialog, EnterPasswordDialog, PassphraseDialog
 **Status:** ✅ Fixed; New subfolder checked on screen on Nitro

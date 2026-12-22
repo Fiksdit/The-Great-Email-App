@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Models/Message.cs
-// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 3
+// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 4
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 4: IsReply / DkimSigned for the spam filter's fake-reply and unsigned checks.
 
 namespace GreatEmailApp.Core.Models;
 
@@ -65,4 +66,18 @@ public sealed class Message
 
     public string BodyHtml { get; set; } = "";
     public string BodyPlain { get; set; } = "";
+
+    /// <summary>
+    /// True when the message carries In-Reply-To or References (a real reply),
+    /// false when it has neither, null when not fetched (cache rows, search hits).
+    /// The spam filter skips its fake-"Re:" check on null.
+    /// </summary>
+    public bool? IsReply { get; set; }
+
+    /// <summary>
+    /// From the receiving server's Authentication-Results: true when DKIM passed,
+    /// false when the message wasn't signed at all (dkim=none), null when
+    /// unknown (header not fetched or not present, or another DKIM result).
+    /// </summary>
+    public bool? DkimSigned { get; set; }
 }

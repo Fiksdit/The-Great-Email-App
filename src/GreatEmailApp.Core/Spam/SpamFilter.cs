@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilter.cs
-// Created: 2026-05-15 | Revised: 2026-12-21 | Rev: 5
+// Created: 2026-05-15 | Revised: 2026-12-22 | Rev: 6
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 6: cold-pitch checks (FIX-2026-12-22-001): unsigned mail from an unknown
+// company, a fake "Re:" with no reply headers, and loan / follower pitch words.
+// Each is supporting (40); two together reach the default threshold.
 // Rev 5: IRS / Social Security + money words from a non-.gov address is
 // decisive unless the sender's domain is one the user knows (FIX-2026-12-21-003).
 // Rev 4: scores the cleaned preview (SpamText); brand + billing in the text;
@@ -51,6 +54,13 @@ public sealed class SpamFilter : ISpamFilter
     private const int GenericSalutation       = 25;  // "Dear Customer" from an unknown domain
     private const int BrandInTextBilling      = 50;  // brand + billing words in subject/preview, wrong domain
     private const int EmptySubject            = 10;
+
+    // Added 2026-12-22 (FIX-2026-12-22-001), measured on 3,956 filed good
+    // messages since June. Supporting only: any two reach the threshold.
+    private const int UnsignedUnknownSender   = 40;  // dkim=none: 151 good, all but ~10 from 2 known Federated domains
+    private const int FakeReply               = 40;  // "Re:" with no In-Reply-To/References: 8 good (5 eBay / own domain)
+    private const int PitchWordsSubject       = 40;  // "followers", "line of credit", "funding"...
+    private const int PitchWordsPreview       = 25;
 
     /// <summary>The reason text the name check adds; the engine looks for this prefix.</summary>
     public const string NameMismatchReasonPrefix = "Sender name doesn't match the address";
@@ -230,6 +240,43 @@ public sealed class SpamFilter : ISpamFilter
             }
         }
 
+        // 4l–4n: cold pitches ("Re: James, quick question" — "does your
+        // business need capital?" from shieldsmartnetwork.co; "your followers"
+        // from thetrendgramconnect.co, 2026-12-22). They pose as nothing, so
+        // none of the checks above fire. A company the user knows is exempt.
+        var domainKnown = SenderDomain(senderEmail) is var sd
+            && (sd.Length == 0 || (context?.OwnDomains.Contains(sd) ?? false)
+                || (context?.IsKnownCompanyDomain(sd) ?? false));
+        if (!domainKnown)
+        {
+            // 4l. Not DKIM-signed at all. Real companies sign their mail.
+            if (message.DkimSigned == false)
+            {
+                score += UnsignedUnknownSender;
+                reasons.Add($"Not signed (no DKIM) and from {SenderDomain(senderEmail)}, a company you don't get mail from");
+            }
+
+            // 4m. "Re:" on a message that isn't a reply to anything.
+            // eBay member messages do this legitimately.
+            if (message.IsReply == false && ReplyPrefix.IsMatch(subject) && !IsEbayMember(senderEmail))
+            {
+                score += FakeReply;
+                reasons.Add("Subject says \"Re:\" but it isn't a reply to anything");
+            }
+
+            // 4n. Loan and follower pitches.
+            if (PitchWords.Match(subject) is { Success: true } ps)
+            {
+                score += PitchWordsSubject;
+                reasons.Add($"Subject pitches \"{ps.Value}\"");
+            }
+            else if (PitchWords.Match(Head(preview, 300)) is { Success: true } pp)
+            {
+                score += PitchWordsPreview;
+                reasons.Add($"Preview pitches \"{pp.Value}\"");
+            }
+        }
+
         // 5. Clamp + decide.
         if (score < 0) score = 0;
         if (score > 100) score = 100;
@@ -244,6 +291,19 @@ public sealed class SpamFilter : ISpamFilter
     // --------------------------------------------------------------------- //
     // Helpers
     // --------------------------------------------------------------------- //
+
+    private static readonly System.Text.RegularExpressions.Regex ReplyPrefix = new(
+        @"^\s*(re|aw)\s*:", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    internal static readonly System.Text.RegularExpressions.Regex PitchWords = new(
+        @"\b(followers|line of credit|(business |fast )?funding|business capital|working capital|need capital|cash advance|business loans?|(see )?what you qualify for|could qualify for)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static bool IsEbayMember(string email)
+    {
+        var d = SenderDomain(email);
+        return d.StartsWith("members.ebay.", StringComparison.Ordinal);
+    }
 
     /// <summary>Public trust check for the engine's learning layer (same rules as Classify).</summary>
     public static bool IsTrustedSender(string? email, SpamFilterConfig config) =>

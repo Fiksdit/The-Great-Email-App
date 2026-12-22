@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 15
+// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 16
 // Changed by: Claude Opus 5.5 on behalf of James Reed
+// Rev 16: ListMessagesAsync also fetches References + Authentication-Results so
+//         Map can set Message.IsReply / DkimSigned for the spam filter.
 // Rev 15: ListFolderSendersAsync — senders of every folder over one connection (P2-1h).
 //         EmptyFolderAsync(deleteSubfolders): Empty Trash removes the folders inside it.
 // Rev 14: MoveManyAsync — selection / whole-folder moves over one connection (P1-12, P1-18).
@@ -117,11 +119,16 @@ public sealed class ImapService : IImapService
             // §14 — fetch the most recent `limit` items by sequence number.
             int start = Math.Max(0, total - limit);
             var summaries = await folder.FetchAsync(start, -1,
-                MessageSummaryItems.Envelope |
-                MessageSummaryItems.Flags |
-                MessageSummaryItems.UniqueId |
-                MessageSummaryItems.PreviewText |
-                MessageSummaryItems.BodyStructure,
+                new FetchRequest(
+                    MessageSummaryItems.Envelope |
+                    MessageSummaryItems.Flags |
+                    MessageSummaryItems.UniqueId |
+                    MessageSummaryItems.PreviewText |
+                    MessageSummaryItems.BodyStructure)
+                {
+                    // For the spam filter's fake-reply and unsigned-sender checks.
+                    Headers = new HeaderSet(new[] { "References", "Authentication-Results" }),
+                },
                 ct);
 
             var messages = summaries
@@ -1146,6 +1153,12 @@ public sealed class ImapService : IImapService
             Cc = string.Join(", ", env?.Cc?.Mailboxes?.Select(m => m.Address) ?? Array.Empty<string>()),
         };
 
+        if (s.Headers is { } headers)
+        {
+            msg.IsReply = IsRealReply(env?.InReplyTo, headers[HeaderId.References], senderEmail);
+            msg.DkimSigned = DkimResult(headers);
+        }
+
         // Mark attachments (only metadata, not the body).
         if (s.Attachments != null)
         {
@@ -1165,6 +1178,44 @@ public sealed class ImapService : IImapService
         }
 
         return msg;
+    }
+
+    /// <summary>
+    /// True when In-Reply-To / References point at a message from someone other
+    /// than the sender. Cold-pitch "follow-ups" reply only to the sender's own
+    /// earlier pitch (every id at their domain), so they don't count as replies.
+    /// </summary>
+    internal static bool IsRealReply(string? inReplyTo, string? references, string senderEmail)
+    {
+        var at = senderEmail.LastIndexOf('@');
+        var domain = at >= 0 ? senderEmail[(at + 1)..].Trim().ToLowerInvariant() : "";
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                     $"{inReplyTo} {references}", @"<?[^<>\s@]+@([^<>\s]+?)>?(?=\s|$)"))
+        {
+            var idDomain = m.Groups[1].Value.Trim().TrimEnd('>').ToLowerInvariant();
+            if (domain.Length == 0 || (idDomain != domain && !idDomain.EndsWith("." + domain, StringComparison.Ordinal)))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// DKIM outcome from Authentication-Results: true if any says dkim=pass,
+    /// false if one says dkim=none (not signed) and none passed, else null.
+    /// </summary>
+    internal static bool? DkimResult(HeaderList headers)
+    {
+        bool none = false;
+        foreach (var h in headers)
+        {
+            if (!h.Field.Equals("Authentication-Results", StringComparison.OrdinalIgnoreCase)) continue;
+            var v = h.Value ?? "";
+            if (System.Text.RegularExpressions.Regex.IsMatch(v, @"\bdkim\s*=\s*pass\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                return true;
+            if (System.Text.RegularExpressions.Regex.IsMatch(v, @"\bdkim\s*=\s*none\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                none = true;
+        }
+        return none ? false : null;
     }
 
     private static string FormatShortTime(DateTime d)
