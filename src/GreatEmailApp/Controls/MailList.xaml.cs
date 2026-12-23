@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/MailList.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-17 | Rev: 13
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 14
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 14: the list's ScrollViewer lives in its template (virtualized rows).
 // Rev 13: multi-select (P1-12): Ctrl/Shift+click; a plain press on a row inside a
 //         selection waits for the release, so dragging moves the whole selection;
 //         right-click inside a selection keeps it.
@@ -41,7 +42,7 @@ public partial class MailList : UserControl
         // Marshal to UI thread defensively — the event is raised from an
         // async method whose continuation runs on the captured context, but
         // belt-and-suspenders here in case that ever changes.
-        Dispatcher.BeginInvoke(new Action(() => MessageScroll?.ScrollToTop()));
+        Dispatcher.BeginInvoke(new Action(() => (MessageRows.Template.FindName("MessageScroll", MessageRows) as ScrollViewer)?.ScrollToTop()));
     }
 
     private MessageViewModel? _pendingPlainClick;

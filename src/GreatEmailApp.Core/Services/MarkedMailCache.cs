@@ -1,8 +1,9 @@
 // FILE: src/GreatEmailApp.Core/Services/MarkedMailCache.cs
-// Created: 2026-11-27 | Revised: 2026-12-02 | Rev: 2
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-11-27 | Revised: 2026-12-23 | Rev: 3
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 3: Unread too; one account or all (Get / Count); saves off the UI thread.
 //
-// Last known Flagged / Priority messages per account, so the sidebar's
+// Last known Unread / Flagged / Priority messages per account, so the sidebar's
 // all-folders views open instantly instead of waiting 10–15 s for an IMAP
 // search of every folder. Kept in memory and in marked-mail.json (local-only,
 // never synced). The server stays the source of truth: RefreshAsync re-runs
@@ -35,10 +36,16 @@ public sealed class MarkedMailCache
     /// <summary>Raised (any thread) after a background refresh changed a list.</summary>
     public event EventHandler<MailMark>? Refreshed;
 
+    /// <summary>Raised (any thread) when any list may have changed: a refresh or a local edit.</summary>
+    public event EventHandler? Changed;
+
+    private readonly string _path;
+
     public DateTimeOffset? LastRefreshed { get; private set; }
 
-    public MarkedMailCache(IImapService imap, IAccountStore accounts, ICredentialStore creds)
+    public MarkedMailCache(IImapService imap, IAccountStore accounts, ICredentialStore creds, string? path = null)
     {
+        _path = path ?? AppPaths.MarkedMailJson;
         _imap = imap;
         _accounts = accounts;
         _creds = creds;
@@ -47,17 +54,30 @@ public sealed class MarkedMailCache
 
     private static string Key(string accountId, MailMark mark) => accountId + "|" + mark;
 
-    /// <summary>True once this mark has a stored list for at least one account.</summary>
-    public bool HasData(MailMark mark)
+    /// <summary>True once this mark has a stored list for the account (null = for any account).</summary>
+    public bool HasData(MailMark mark, string? accountId = null)
     {
-        lock (_lock) return _lists.Keys.Any(k => k.EndsWith("|" + mark, StringComparison.Ordinal));
+        lock (_lock) return _lists.Keys.Any(k => InScope(k, mark, accountId));
     }
 
-    /// <summary>All cached messages with this mark, every account, newest first (copies).</summary>
-    public List<Message> Get(MailMark mark)
+    /// <summary>Most messages kept per account (§14). Marks are short lists; unread piles up.</summary>
+    private static int LimitFor(MailMark mark) => mark == MailMark.Unread ? 2000 : 500;
+
+    private static bool InScope(string key, MailMark mark, string? accountId) => accountId is null
+        ? key.EndsWith("|" + mark, StringComparison.Ordinal)
+        : key == Key(accountId, mark);
+
+    /// <summary>How many messages carry this mark, in one account or (null) all of them.</summary>
+    public int Count(MailMark mark, string? accountId = null)
+    {
+        lock (_lock) return _lists.Where(kv => InScope(kv.Key, mark, accountId)).Sum(kv => kv.Value.Count);
+    }
+
+    /// <summary>Cached messages with this mark, in one account or (null) all, newest first (copies).</summary>
+    public List<Message> Get(MailMark mark, string? accountId = null)
     {
         lock (_lock)
-            return _lists.Where(kv => kv.Key.EndsWith("|" + mark, StringComparison.Ordinal))
+            return _lists.Where(kv => InScope(kv.Key, mark, accountId))
                 .SelectMany(kv => kv.Value)
                 .OrderByDescending(m => m.SentAt ?? DateTimeOffset.MinValue)
                 .Select(Clone)
@@ -65,10 +85,10 @@ public sealed class MarkedMailCache
     }
 
     /// <summary>Problems from the last refresh, e.g. an account that couldn't be searched.</summary>
-    public string Problems(MailMark mark)
+    public string Problems(MailMark mark, string? accountId = null)
     {
         lock (_lock)
-            return string.Join(" ", _errors.Where(kv => kv.Key.EndsWith("|" + mark, StringComparison.Ordinal)
+            return string.Join(" ", _errors.Where(kv => InScope(kv.Key, mark, accountId)
                 && kv.Value.Length > 0).Select(kv => kv.Value));
     }
 
@@ -84,12 +104,13 @@ public sealed class MarkedMailCache
         try
         {
             var started = DateTimeOffset.UtcNow;
+            string summary;
             var accounts = _accounts.LoadAll();
             var work = accounts.Select(async a =>
             {
                 var c = _creds.Read(a.Id);
                 if (c is null) return (a, (Result<List<Message>>?)null);
-                return (a, (Result<List<Message>>?)await _imap.SearchMarkedAsync(a, c.Value.Password, mark, 500, ct)
+                return (a, (Result<List<Message>>?)await _imap.SearchMarkedAsync(a, c.Value.Password, mark, LimitFor(mark), ct)
                     .ConfigureAwait(false));
             });
             var results = await Task.WhenAll(work).ConfigureAwait(false);
@@ -125,30 +146,44 @@ public sealed class MarkedMailCache
                 foreach (var e in _edits.Where(e => e.At >= started.AddSeconds(-10)))
                     ApplyUnlocked(e.Msg, e.Mark, e.On);
                 LastRefreshed = DateTimeOffset.UtcNow;
+                summary = string.Join(", ", accounts.Select(x => $"{x.EmailAddress} {(_lists.TryGetValue(Key(x.Id, mark), out var n) ? n.Count : 0)}"));
             }
+            ActivityLog.Write("MARKS", $"{mark}: {summary} in {(DateTimeOffset.UtcNow - started).TotalSeconds:0.0} s");
             Save();
         }
         finally { _refreshGate.Release(); }
         Refreshed?.Invoke(this, mark);
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public Task RefreshAllAsync(CancellationToken ct = default) =>
-        Task.WhenAll(RefreshAsync(MailMark.Priority, ct), RefreshAsync(MailMark.Flagged, ct));
+        Task.WhenAll(RefreshAsync(MailMark.Priority, ct), RefreshAsync(MailMark.Flagged, ct), RefreshAsync(MailMark.Unread, ct));
 
     private Timer? _debounce;
     private Timer? _periodic;
 
     /// <summary>
-    /// Refresh both lists after <paramref name="delay"/>. Calls inside that window
-    /// collapse into one refresh (a burst of rule hits = one search).
+    /// Refresh the given lists (none named = all) after <paramref name="delay"/>. Calls
+    /// inside that window collapse into one refresh (a burst of rule hits = one search).
     /// </summary>
-    public void ScheduleRefresh(TimeSpan delay)
+    public void ScheduleRefresh(TimeSpan delay, params MailMark[] marks)
     {
         lock (_lock)
         {
+            _due.UnionWith(marks.Length > 0 ? marks : Enum.GetValues<MailMark>());
             _debounce?.Dispose();
-            _debounce = new Timer(_ => _ = RefreshAllSafeAsync(), null, delay, Timeout.InfiniteTimeSpan);
+            _debounce = new Timer(_ => _ = RefreshDueAsync(), null, delay, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    private readonly HashSet<MailMark> _due = new();
+
+    private async Task RefreshDueAsync()
+    {
+        List<MailMark> due;
+        lock (_lock) { due = _due.ToList(); _due.Clear(); }
+        try { foreach (var mark in due) await RefreshAsync(mark).ConfigureAwait(false); }
+        catch (Exception ex) { Console.Error.WriteLine($"[MarkedMailCache.Refresh] {ex.Message}"); }
     }
 
     /// <summary>Startup refresh after <paramref name="firstDelay"/>, then every <paramref name="every"/>.
@@ -171,12 +206,24 @@ public sealed class MarkedMailCache
     /// <summary>A message was (un)marked here — patch the list now.</summary>
     public void SetMarked(Message m, MailMark mark, bool on)
     {
+        if (mark == MailMark.Unread && MailMarks.HiddenFromUnread(m.FolderId)) on = false;
         lock (_lock)
         {
             _edits.Add((DateTimeOffset.UtcNow, Strip(m), mark, on));
             ApplyUnlocked(m, mark, on);
         }
-        Save();
+        SaveSoon();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>A whole folder was marked read: its messages leave the unread list.</summary>
+    public void FolderRead(string accountId, string folderPath)
+    {
+        lock (_lock)
+            if (_lists.TryGetValue(Key(accountId, MailMark.Unread), out var l)) l.RemoveAll(x => x.FolderId == folderPath);
+        SaveSoon();
+        Changed?.Invoke(this, EventArgs.Empty);
+        ScheduleRefresh(TimeSpan.FromSeconds(5), MailMark.Unread);
     }
 
     /// <summary>A message left its folder (moved, deleted) — drop it from every list.</summary>
@@ -187,7 +234,8 @@ public sealed class MarkedMailCache
             _edits.Add((DateTimeOffset.UtcNow, Strip(m), null, false));
             ApplyUnlocked(m, null, false);
         }
-        Save();
+        SaveSoon();
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     // mark null = message gone from its folder: remove from every list.
@@ -198,8 +246,15 @@ public sealed class MarkedMailCache
             foreach (var list in _lists.Values) list.RemoveAll(x => Same(x, m));
             return;
         }
-        var k = Key(m.AccountId, mk);
-        if (!_lists.TryGetValue(k, out var l)) _lists[k] = l = new();
+        // The other lists hold their own copy of this message; keep its icons right.
+        foreach (var x in _lists.Values.SelectMany(v => v).Where(x => Same(x, m)))
+        {
+            if (mk == MailMark.Flagged) x.Flagged = on;
+            else if (mk == MailMark.Priority) x.Priority = on;
+            else x.Unread = on;
+        }
+        // No list yet (never searched): one started here would pass for the whole answer.
+        if (!_lists.TryGetValue(Key(m.AccountId, mk), out var l)) return;
         l.RemoveAll(x => Same(x, m));
         if (on) l.Add(Strip(m));
     }
@@ -235,9 +290,9 @@ public sealed class MarkedMailCache
     {
         try
         {
-            if (!File.Exists(AppPaths.MarkedMailJson)) return;
+            if (!File.Exists(_path)) return;
             var data = JsonSerializer.Deserialize<Dictionary<string, List<Message>>>(
-                File.ReadAllText(AppPaths.MarkedMailJson));
+                File.ReadAllText(_path));
             if (data is not null) lock (_lock) _lists = data;
         }
         catch (Exception ex)
@@ -247,16 +302,32 @@ public sealed class MarkedMailCache
         }
     }
 
+    private Timer? _saveTimer;
+
+    /// <summary>Save shortly, off the caller's thread: a click must not wait for the
+    /// file, and a run of edits needs one write.</summary>
+    private void SaveSoon()
+    {
+        lock (_lock)
+        {
+            _saveTimer?.Dispose();
+            _saveTimer = new Timer(_ => Save(), null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private readonly object _saveLock = new();
+
     private void Save()
     {
+        lock (_saveLock)
         try
         {
             string json;
             lock (_lock) json = JsonSerializer.Serialize(_lists);
             AppPaths.EnsureRoot();
-            var tmp = AppPaths.MarkedMailJson + ".tmp";
+            var tmp = _path + ".tmp";
             File.WriteAllText(tmp, json);
-            File.Move(tmp, AppPaths.MarkedMailJson, overwrite: true);
+            File.Move(tmp, _path, overwrite: true);
         }
         catch (Exception ex)
         {

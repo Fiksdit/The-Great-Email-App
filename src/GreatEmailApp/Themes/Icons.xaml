@@ -16,6 +16,8 @@
     <sys:String x:Key="IconArchive">&#xE7B8;</sys:String>        <!-- Archive -->
     <sys:String x:Key="IconJunk">&#xE730;</sys:String>           <!-- Inbox (junk reuse) -->
     <sys:String x:Key="IconFolder">&#xE8B7;</sys:String>         <!-- Folder -->
+    <sys:String x:Key="IconList">&#xE8FD;</sys:String>           <!-- BulletedList -->
+    <sys:String x:Key="IconEraser">&#xE75C;</sys:String>         <!-- EraseTool -->
     <sys:String x:Key="IconMail">&#xE715;</sys:String>           <!-- Mail -->
     <sys:String x:Key="IconNewMail">&#xE8BD;</sys:String>        <!-- NewMail -->
 

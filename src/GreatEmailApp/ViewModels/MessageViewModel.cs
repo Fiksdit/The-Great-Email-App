@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/MessageViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 4
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 5
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 5: Origin.
 // Rev 4: OlderMatch.
 
 using System.Windows.Media;
@@ -19,6 +20,10 @@ public partial class MessageViewModel : ObservableObject
     /// <summary>Older than the loaded list; fetched because a filter pill matches it.
     /// The All pill leaves it out.</summary>
     public bool OlderMatch { get; init; }
+
+    /// <summary>Which folder (and account) the row came from, in the all-mail views;
+    /// "" in a folder's own list.</summary>
+    public string Origin { get; init; } = "";
 
     public string Id => Model.Id;
     public string Sender => Model.Sender;

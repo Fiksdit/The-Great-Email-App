@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/AccountViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 3
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 4
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 4: MarkViews, the account's own Unread / Priority / Flagged icons (P1-23).
 
 using System.Collections.ObjectModel;
 using System.Windows.Media;
@@ -28,6 +29,9 @@ public partial class AccountViewModel : ObservableObject
     public string CredentialPromptAction => IsOAuth ? $"Sign in with {MailAuthMethod.ProviderName(Model.AuthMethod)}" : "Enter password";
     public ObservableCollection<FolderViewModel> Folders { get; }
 
+    /// <summary>Unread / Priority / Flagged from every folder of this account.</summary>
+    public IReadOnlyList<MarkViewModel> MarkViews { get; }
+
     public string DisplayName => Model.DisplayName;
     public string EmailAddress => Model.EmailAddress;
     public string Initials => Model.Initials;
@@ -53,6 +57,7 @@ public partial class AccountViewModel : ObservableObject
     public AccountViewModel(Account model)
     {
         Model = model;
+        MarkViews = MarkViewModel.Set(model);
         Folders = new ObservableCollection<FolderViewModel>();
         foreach (var f in model.Folders)
             Folders.Add(new FolderViewModel(f));

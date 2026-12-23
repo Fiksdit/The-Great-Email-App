@@ -1,6 +1,9 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 13
+     Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 14
      Changed by: Claude Opus 5.6 on behalf of James Reed
+     Rev 14: filters and folder buttons are icons with tooltips; only the rows on
+             screen are drawn (the all-unread view can hold hundreds); rows in the
+             all-mail views name their folder (P1-23).
      Rev 13: Priority pill; empty Unread list links to the subfolders with unread mail.
      Rev 12: "Always file mail from X here?" banner (P2-1h); "Create rule…" menu item (P2-1i).
      Rev 11: row spacing + avatar size follow Settings › Appearance › Density.
@@ -22,15 +25,20 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="10,3" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontIcons}" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 CornerRadius="13" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <!-- Its own TextBlock: the app-wide text style would put the
+                                 letter font back on a plain ContentPresenter's text. -->
+                            <TextBlock Text="{TemplateBinding Content}" FontFamily="{TemplateBinding FontFamily}"
+                                       FontSize="{TemplateBinding FontSize}" Foreground="{TemplateBinding Foreground}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -110,18 +118,22 @@
                          buttons drop to a second line instead of covering a pill. -->
                     <WrapPanel Margin="0,8,0,0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
-                        <ToggleButton Style="{StaticResource FilterPill}" Content="All"
+                        <ToggleButton Style="{StaticResource FilterPill}"
                                       IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=All, Mode=OneWay}"
-                                      Click="Pill_Click" Tag="All" />
-                        <ToggleButton Style="{StaticResource FilterPill}" Content="Unread" Margin="4,0,0,0"
+                                      Click="Pill_Click" Tag="All" Content="{StaticResource IconList}"
+                                      ToolTip="Show all" AutomationProperties.Name="All" />
+                        <ToggleButton Style="{StaticResource FilterPill}" Margin="2,0,0,0"
                                       IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=Unread, Mode=OneWay}"
-                                      Click="Pill_Click" Tag="Unread" />
-                        <ToggleButton Style="{StaticResource FilterPill}" Content="Flagged" Margin="4,0,0,0"
-                                      IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=Flagged, Mode=OneWay}"
-                                      Click="Pill_Click" Tag="Flagged" />
-                        <ToggleButton Style="{StaticResource FilterPill}" Content="Priority" Margin="4,0,0,0"
+                                      Click="Pill_Click" Tag="Unread" Content="{StaticResource IconMail}"
+                                      ToolTip="Show unread only" AutomationProperties.Name="Unread" />
+                        <ToggleButton Style="{StaticResource FilterPill}" Margin="2,0,0,0"
                                       IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=Priority, Mode=OneWay}"
-                                      Click="Pill_Click" Tag="Priority" />
+                                      Click="Pill_Click" Tag="Priority" Content="{StaticResource IconImportant}"
+                                      ToolTip="Show priority only" AutomationProperties.Name="Priority" />
+                        <ToggleButton Style="{StaticResource FilterPill}" Margin="2,0,0,0"
+                                      IsChecked="{Binding Filter, Converter={StaticResource StrEqBool}, ConverterParameter=Flagged, Mode=OneWay}"
+                                      Click="Pill_Click" Tag="Flagged" Content="{StaticResource IconFlag}"
+                                      ToolTip="Show flagged only" AutomationProperties.Name="Flagged" />
                         <!-- "Mentions" pill removed 2026-11-21: it was an unbacked
                              pass-through (showed everything). Re-add with a real
                              @-mention predicate if that feature is ever built. -->
@@ -130,29 +142,35 @@
                     <!-- Bulk mark read: every unread message in the open folder, on
                          the server, in one command. Shown while the folder has unread mail. -->
                     <Button Style="{StaticResource SubtleButton}"
-                            Padding="8,3" FontSize="11" Margin="4,0,0,0"
-                            Content="Mark all read"
+                            Padding="8,5"
+                            ToolTip="Mark all as read in this folder"
                             AutomationProperties.Name="Mark all messages in this folder as read"
                             Command="{Binding MarkFolderReadCommand}"
                             CommandParameter="{Binding SelectedFolder}"
-                            Visibility="{Binding SelectedFolder.HasUnread, Converter={StaticResource BoolVis}, FallbackValue=Collapsed}" />
+                            Visibility="{Binding SelectedFolder.HasUnread, Converter={StaticResource BoolVis}, FallbackValue=Collapsed}">
+                        <TextBlock Text="{StaticResource IconRead}" Style="{StaticResource IconGlyph}" />
+                    </Button>
                     <!-- Delete all (P1-18): every email in the open folder to Trash after a
-                         confirm; reads "Empty Trash" in Trash (permanent, warns first). -->
+                         confirm; empties it in Trash (permanent, warns first). -->
                     <Button Style="{StaticResource SubtleButton}"
-                            Padding="8,3" FontSize="11" Margin="4,0,0,0"
-                            Content="{Binding DeleteAllLabel}"
-                            AutomationProperties.Name="Move every message in this folder to Trash"
-                            ToolTip="Move every email in this folder to Trash"
+                            Padding="8,5"
+                            AutomationProperties.Name="{Binding DeleteAllLabel}"
+                            ToolTip="{Binding DeleteAllLabel}"
                             Command="{Binding DeleteAllInFolderCommand}"
                             CommandParameter="{Binding SelectedFolder}"
-                            Visibility="{Binding CanDeleteAll, Converter={StaticResource BoolVis}}" />
+                            Visibility="{Binding CanDeleteAll, Converter={StaticResource BoolVis}}">
+                        <TextBlock Text="{StaticResource IconTrash}" Style="{StaticResource IconGlyph}" />
+                    </Button>
                     <!-- "Unflag all" / "Clear all priority" — only in the sidebar's
                          all-folders Flagged / Priority views. Asks before acting. -->
                     <Button Style="{StaticResource SubtleButton}"
-                            Padding="8,3" FontSize="11"
-                            Content="{Binding ClearAllMarksLabel}"
+                            Padding="8,5"
+                            ToolTip="{Binding ClearAllMarksLabel}"
+                            AutomationProperties.Name="{Binding ClearAllMarksLabel}"
                             Command="{Binding ClearAllMarksCommand}"
-                            Visibility="{Binding CanClearAllMarks, Converter={StaticResource BoolVis}}" />
+                            Visibility="{Binding CanClearAllMarks, Converter={StaticResource BoolVis}}">
+                        <TextBlock Text="{StaticResource IconEraser}" Style="{StaticResource IconGlyph}" />
+                    </Button>
                     </StackPanel>
                     </WrapPanel>
                 </StackPanel>
@@ -235,13 +253,13 @@
                            FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
                 <TextBlock HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="12"
                            Visibility="{Binding ShowAllFlaggedLink, Converter={StaticResource BoolVis}}">
-                    <Hyperlink Command="{Binding ShowFlaggedCommand}" Foreground="{DynamicResource AccentBrush}">
+                    <Hyperlink Command="{Binding ShowMarkViewCommand}" CommandParameter="{Binding AllMarkViews[2]}" Foreground="{DynamicResource AccentBrush}">
                         <Run Text="Show flagged from all folders" />
                     </Hyperlink>
                 </TextBlock>
                 <TextBlock HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="12"
                            Visibility="{Binding ShowAllPriorityLink, Converter={StaticResource BoolVis}}">
-                    <Hyperlink Command="{Binding ShowPriorityCommand}" Foreground="{DynamicResource AccentBrush}">
+                    <Hyperlink Command="{Binding ShowMarkViewCommand}" CommandParameter="{Binding AllMarkViews[1]}" Foreground="{DynamicResource AccentBrush}">
                         <Run Text="Show priority from all folders" />
                     </Hyperlink>
                 </TextBlock>
@@ -259,9 +277,22 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
-            <ScrollViewer x:Name="MessageScroll"
-                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding Messages}">
+                <!-- Virtualized: only rows on screen are built. The ScrollViewer has to sit
+                     inside the ItemsControl's template for that to work. -->
+                <ItemsControl x:Name="MessageRows" ItemsSource="{Binding Messages}" Focusable="False"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.ScrollUnit="Pixel">
+                    <ItemsControl.Template>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer x:Name="MessageScroll" CanContentScroll="True"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </ItemsControl.Template>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel>
@@ -386,6 +417,11 @@
                                                        FontSize="12"
                                                        Foreground="{DynamicResource TertiaryTextBrush}"
                                                        TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                            <!-- All-mail views only: which folder the email is in. -->
+                                            <TextBlock x:Name="OriginLine" Text="{Binding Origin}"
+                                                       FontSize="11" ToolTip="{Binding Origin}"
+                                                       Foreground="{DynamicResource AccentBrush}"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                         </StackPanel>
 
                                         <!-- Right indicators -->
@@ -459,6 +495,9 @@
                                 </Border>
                             </StackPanel>
                             <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Origin}" Value="">
+                                    <Setter TargetName="OriginLine" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
                                 <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
                                     <Setter TargetName="FlagButton" Property="Opacity" Value="1" />
                                 </Trigger>
@@ -477,7 +516,6 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </ScrollViewer>
             </Grid>
         </DockPanel>
     </Border>

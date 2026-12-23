@@ -30,6 +30,13 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-23 — All unread / priority / flagged in one list; icons over the list
+> "do we have a "master" view all unread, priority, or flagged option that shows all the messages from one account that match this status, and second can one be built in that shows all the messages from all of my accounts at once"
+> "can we get icons for the ones in the list view, as the wording takes up to much room, if we can use icons and then just a tool tip when hovered over that would be great"
+
+- **Went to:** roadmap P1-23, done 2026-12-23.
+- **How the owner likes it:** icons with tooltips over words where space is tight.
+
 ### 2026-12-23 — Unread filter must show the unread email
 > "it says 1 unread in this folder older than the messages listed here, and doesn't show the unread message"
 

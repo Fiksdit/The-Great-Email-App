@@ -207,7 +207,7 @@ public partial class App : Application
         RulesEngine.Start();
         _tray.AttachPriorityAlerts(RulesEngine);
 
-        // Flagged / Priority views open from this cache instantly; it re-checks
+        // Unread / Priority / Flagged all-mail views open from this cache instantly; it re-checks
         // the server 20 s after startup (after the first folder loads), every
         // 15 min (marks changed in Outlook / webmail / the other PC), and soon
         // after rules mark new mail.

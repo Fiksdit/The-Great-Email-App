@@ -1,7 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Services/IImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 9
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 10
 // Changed by: Claude Opus 5.6 on behalf of James Reed
-// Rev 9: ListFilteredAsync + FolderFilter (filter pills reach mail of any age).
+// Rev 10: SearchMarkedAsync also finds Unread; ListFilteredAsync takes a MailMark.
+// Rev 9: ListFilteredAsync (filter pills reach mail of any age).
 // Rev 8: ListFolderSendersAsync + FolderSender (rule learning, P2-1h);
 //        EmptyFolderAsync deleteSubfolders (Empty Trash).
 // Rev 7: MoveManyAsync — move a selection or a whole folder in one connection (P1-12, P1-18).
@@ -167,9 +168,10 @@ public interface IImapService
 
     /// <summary>
     /// Every message carrying <paramref name="mark"/> in every selectable folder
-    /// of the account (Trash and Junk skipped), newest first, at most
-    /// <paramref name="limit"/>. Backs the sidebar's "Flagged" and "Priority"
-    /// views, which show marks from all folders and accounts at once.
+    /// of the account (Trash and Junk skipped; for Unread also the folders in
+    /// <see cref="MailMarks.HiddenFromUnread"/>), newest first, at most
+    /// <paramref name="limit"/>. Backs the sidebar's Unread, Priority and Flagged
+    /// views, which show marks from all folders at once.
     /// </summary>
     Task<Result<List<Message>>> SearchMarkedAsync(Account account, string password,
         MailMark mark, int limit = 500, CancellationToken ct = default);
@@ -180,7 +182,7 @@ public interface IImapService
     /// loads only the newest 200, so its filter pills ask here for the rest.
     /// </summary>
     Task<Result<(List<Message> Messages, int Total)>> ListFilteredAsync(Account account, string password,
-        string folderFullPath, FolderFilter filter, int limit = 500, CancellationToken ct = default);
+        string folderFullPath, MailMark filter, int limit = 500, CancellationToken ct = default);
 
     /// <summary>
     /// The sender of the newest <paramref name="perFolderLimit"/> messages in
@@ -191,9 +193,6 @@ public interface IImapService
     Task<Result<List<FolderSender>>> ListFolderSendersAsync(Account account, string password,
         int perFolderLimit = 500, CancellationToken ct = default);
 }
-
-/// <summary>What <see cref="IImapService.ListFilteredAsync"/> looks for.</summary>
-public enum FolderFilter { Unread, Flagged, Priority }
 
 /// <summary>One message's folder and sender, for rule learning.</summary>
 public sealed record FolderSender(string FolderPath, string SenderName, string SenderEmail);

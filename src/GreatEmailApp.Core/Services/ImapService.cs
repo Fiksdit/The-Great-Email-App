@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 18
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 19
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 19: SearchMarkedAsync finds Unread too, for the all-unread views (P1-23).
 // Rev 18: ListFilteredAsync: a folder's unread / flagged / priority mail of any age (FIX-2026-12-23-001).
 // Rev 17: connects through ServerDialer: a hung connection is dialed again (FIX-2026-12-22-004).
 // Rev 16: ListMessagesAsync also fetches References + Authentication-Results so
@@ -150,8 +151,15 @@ public sealed class ImapService : IImapService
         Headers = new HeaderSet(new[] { "References", "Authentication-Results" }),
     };
 
+    private static SearchQuery QueryFor(MailMark mark) => mark switch
+    {
+        MailMark.Unread  => SearchQuery.NotSeen,
+        MailMark.Flagged => SearchQuery.Flagged,
+        _                => SearchQuery.HasKeyword(MailMarks.PriorityKeyword),
+    };
+
     public async Task<Result<(List<Message> Messages, int Total)>> ListFilteredAsync(
-        Account account, string password, string folderFullPath, FolderFilter filter,
+        Account account, string password, string folderFullPath, MailMark filter,
         int limit = 500, CancellationToken ct = default)
     {
         try
@@ -162,12 +170,7 @@ public sealed class ImapService : IImapService
             if (folder is null) return Result.Fail<(List<Message>, int)>($"Folder not found: {folderFullPath}");
             await folder.OpenAsync(FolderAccess.ReadOnly, ct);
 
-            var uids = await folder.SearchAsync(filter switch
-            {
-                FolderFilter.Unread  => SearchQuery.NotSeen,
-                FolderFilter.Flagged => SearchQuery.Flagged,
-                _                    => SearchQuery.HasKeyword(MailMarks.PriorityKeyword),
-            }, ct);
+            var uids = await folder.SearchAsync(QueryFor(filter), ct);
             var newest = uids.OrderByDescending(u => u.Id).Take(limit).ToList(); // §14
             var messages = newest.Count == 0
                 ? new List<Message>()
@@ -308,10 +311,12 @@ public sealed class ImapService : IImapService
                 await folder.OpenAsync(FolderAccess.ReadWrite, ct);
 
                 var ids = group.Select(m => new UniqueId(m.Uid)).ToList();
-                if (mark == MailMark.Flagged)
+                if (mark is MailMark.Flagged or MailMark.Unread)
                 {
-                    if (on) await folder.AddFlagsAsync(ids, MessageFlags.Flagged, silent: true, ct);
-                    else await folder.RemoveFlagsAsync(ids, MessageFlags.Flagged, silent: true, ct);
+                    // Unread is the absence of \Seen, so it's set by removing the flag.
+                    var flag = mark == MailMark.Flagged ? MessageFlags.Flagged : MessageFlags.Seen;
+                    if (on == (mark == MailMark.Flagged)) await folder.AddFlagsAsync(ids, flag, silent: true, ct);
+                    else await folder.RemoveFlagsAsync(ids, flag, silent: true, ct);
                 }
                 else
                 {
@@ -835,7 +840,7 @@ public sealed class ImapService : IImapService
             var imapQuery = SearchQuery.FromContains(query)
                 .Or(SearchQuery.SubjectContains(query));
             return Result.Ok(await SearchAllFoldersAsync(client, account, imapQuery,
-                perFolderCap: 50, limit, skipTrashAndJunk: false, ct));
+                perFolderCap: 50, limit, skip: null, ct));
         }
         catch (Exception ex)
         {
@@ -852,11 +857,12 @@ public sealed class ImapService : IImapService
             await ConnectAndAuthenticateAsync(client, account, password, ct);
             // Marked mail is a short list by nature, so no per-folder cap;
             // a marked message that was later deleted or junked stays out.
-            var query = mark == MailMark.Flagged
-                ? SearchQuery.Flagged
-                : SearchQuery.HasKeyword(MailMarks.PriorityKeyword);
-            return Result.Ok(await SearchAllFoldersAsync(client, account, query,
-                perFolderCap: limit, limit, skipTrashAndJunk: true, ct));
+            return Result.Ok(await SearchAllFoldersAsync(client, account, QueryFor(mark), perFolderCap: limit, limit,
+                skip: f => mark == MailMark.Unread
+                    ? (f.Attributes & (FolderAttributes.Trash | FolderAttributes.Junk | FolderAttributes.Sent | FolderAttributes.Drafts)) != 0
+                        || MailMarks.HiddenFromUnread(f.FullName)
+                    : (f.Attributes & (FolderAttributes.Trash | FolderAttributes.Junk)) != 0,
+                ct));
         }
         catch (Exception ex)
         {
@@ -916,7 +922,7 @@ public sealed class ImapService : IImapService
     /// return the hits newest-first. Disconnects the client when done.
     /// </summary>
     private async Task<List<Message>> SearchAllFoldersAsync(ImapClient client, Account account,
-        SearchQuery imapQuery, int perFolderCap, int limit, bool skipTrashAndJunk, CancellationToken ct)
+        SearchQuery imapQuery, int perFolderCap, int limit, Func<IMailFolder, bool>? skip, CancellationToken ct)
     {
         {
             // Gather every selectable folder. INBOX sits outside the personal
@@ -948,8 +954,7 @@ public sealed class ImapService : IImapService
             {
                 bool virtualCopies = (folder.Attributes & VirtualCopies) != 0;
                 ct.ThrowIfCancellationRequested();
-                if (skipTrashAndJunk && (folder.Attributes & (FolderAttributes.Trash | FolderAttributes.Junk)) != 0)
-                    continue;
+                if (skip?.Invoke(folder) == true) continue;
                 try
                 {
                     await folder.OpenAsync(FolderAccess.ReadOnly, ct);

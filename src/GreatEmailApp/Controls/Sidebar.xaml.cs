@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/Sidebar.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 8
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 9
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 9: one click handler for every all-mail view (P1-23).
 // Rev 8: "Sign in with Microsoft / Google" again for OAuth accounts (P3-4).
 // Rev 7: folder rows accept a dragged message (same account only) and move it (P1-4b).
 
@@ -27,20 +28,11 @@ public partial class Sidebar : UserControl
         }
     }
 
-    private void Priority_Click(object sender, MouseButtonEventArgs e)
+    private void MarkView_Click(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is MainViewModel vm)
+        if (sender is FrameworkElement { Tag: MarkViewModel view } && DataContext is MainViewModel vm)
         {
-            vm.ShowPriorityCommand.Execute(null);
-            e.Handled = true;
-        }
-    }
-
-    private void Flagged_Click(object sender, MouseButtonEventArgs e)
-    {
-        if (DataContext is MainViewModel vm)
-        {
-            vm.ShowFlaggedCommand.Execute(null);
+            vm.ShowMarkViewCommand.Execute(view);
             e.Handled = true;
         }
     }

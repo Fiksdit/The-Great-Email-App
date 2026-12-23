@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 29
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 30
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 30: all-mail views (P1-23): Unread joins Priority and Flagged, each for all
+//         accounts or one, with counts (MarkViewModel, OpenView).
 // Rev 29: Unread / Flagged / Priority pills also fetch matches older than the newest
 //         200, and badges follow mail read on other devices: corrected when a folder
 //         is opened and every 5 minutes (FIX-2026-12-23-001).
@@ -142,19 +144,20 @@ public partial class MainViewModel : ObservableObject
     // restore the normal local view).
     private bool _serverSearchActive;
 
+    /// <summary>The sidebar's Unread / Priority / Flagged for all accounts together.</summary>
+    public IReadOnlyList<MarkViewModel> AllMarkViews { get; } = MarkViewModel.Set(null);
+
     /// <summary>
-    /// Which sidebar all-folders view is in Messages: Flagged (the user's
-    /// review flags) or Priority (rule-marked mail). Null = a normal folder.
+    /// Which sidebar all-mail view is in Messages. Null = a normal folder.
     /// No folder is selected while one is open; picking a folder ends it.
     /// </summary>
-    [ObservableProperty] private MailMark? markedView;
-    public bool IsMarkedViewActive => MarkedView is not null;
-    public bool IsFlaggedViewActive => MarkedView == MailMark.Flagged;
-    public bool IsPriorityViewActive => MarkedView == MailMark.Priority;
+    [ObservableProperty] private MarkViewModel? openView;
+    private MailMark? MarkedView => OpenView?.Mark;
+    public bool IsMarkedViewActive => OpenView is not null;
     /// <summary>Label of the bulk-clear button over the list.</summary>
     public string ClearAllMarksLabel => MarkedView == MailMark.Priority ? "Clear all priority" : "Unflag all";
-    /// <summary>Bulk-clear button shows in a marked view that has rows.</summary>
-    public bool CanClearAllMarks => IsMarkedViewActive && Messages.Count > 0;
+    /// <summary>Bulk-clear button shows in a Priority or Flagged view that has rows.</summary>
+    public bool CanClearAllMarks => MarkedView is MailMark.Priority or MailMark.Flagged && Messages.Count > 0;
     private CancellationTokenSource? _flaggedLoadCts;
 
     /// <summary>Delete all (P1-18) shows for a real folder, not the Flagged/Priority views.</summary>
@@ -168,17 +171,17 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(DeleteAllLabel));
     }
 
-    partial void OnMarkedViewChanged(MailMark? value)
+    partial void OnOpenViewChanged(MarkViewModel? oldValue, MarkViewModel? newValue)
     {
+        if (oldValue is not null) oldValue.IsActive = false;
+        if (newValue is not null) newValue.IsActive = true;
         OnPropertyChanged(nameof(IsMarkedViewActive));
-        OnPropertyChanged(nameof(IsFlaggedViewActive));
-        OnPropertyChanged(nameof(IsPriorityViewActive));
         OnPropertyChanged(nameof(ClearAllMarksLabel));
         OnPropertyChanged(nameof(CanClearAllMarks));
         UpdateListEmptyState();
     }
 
-    private static string MarkNoun(MailMark m) => m == MailMark.Priority ? "priority" : "flagged";
+    private static string MarkNoun(MailMark m) => m.ToString().ToLowerInvariant();
 
     // Filter pill + search-box plumbing. Both refresh the same default
     // ICollectionView; the predicate combines pill-state AND search-text.
@@ -199,13 +202,7 @@ public partial class MainViewModel : ObservableObject
     private string _olderProblem = "";
     private CancellationTokenSource? _olderCts;
 
-    private static GreatEmailApp.Core.Services.FolderFilter? KindOf(string pill) => pill switch
-    {
-        "Unread"   => GreatEmailApp.Core.Services.FolderFilter.Unread,
-        "Flagged"  => GreatEmailApp.Core.Services.FolderFilter.Flagged,
-        "Priority" => GreatEmailApp.Core.Services.FolderFilter.Priority,
-        _          => null,
-    };
+    private static MailMark? KindOf(string pill) => Enum.TryParse<MailMark>(pill, out var mark) ? mark : null;
 
     /// <summary>
     /// With a pill on and only part of the folder loaded, ask the server for every
@@ -235,7 +232,7 @@ public partial class MainViewModel : ObservableObject
             foreach (var m in ok.Value.Messages.Where(m => !have.Contains(m.Id)))
                 InsertByDate(new MessageViewModel(m) { OlderMatch = true });
             MarkGroupTransitions();
-            if (kind == GreatEmailApp.Core.Services.FolderFilter.Unread) SetFolderUnread(folder, ok.Value.Total);
+            if (kind == MailMark.Unread) SetFolderUnread(folder, ok.Value.Total);
         }
         else _olderProblem = $"Couldn't look for older ones: {res.AsError}";
         UpdateListEmptyState();
@@ -325,10 +322,11 @@ public partial class MainViewModel : ObservableObject
             ListEmptyText = HasSearchText ? "No matches in this list." : $"No {Filter.ToLowerInvariant()} messages in this list.";
             ShowAllFlaggedLink = false;
         }
-        else if (MarkedView is { } mark)
+        else if (OpenView is { } open)
         {
+            var (mark, where) = (open.Mark, open.Account is null ? "any folder" : $"{open.Account.EmailAddress}");
             ListEmptyText = string.IsNullOrEmpty(_flaggedProblem)
-                ? $"No {MarkNoun(mark)} messages in any folder."
+                ? $"No {MarkNoun(mark)} messages in {where}."
                 : $"No {MarkNoun(mark)} messages found. " + _flaggedProblem;
             ShowAllFlaggedLink = false;
         }
@@ -374,7 +372,7 @@ public partial class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(value) && _serverSearchActive)
         {
             _serverSearchActive = false;
-            if (MarkedView is { } mark) _ = ShowMarkedAsync(mark);
+            if (OpenView is { } open) _ = ShowMarkViewAsync(open);
             else _ = SelectFolderAsync(SelectedFolder);
         }
     }
@@ -445,12 +443,16 @@ public partial class MainViewModel : ObservableObject
                 foreach (MessageViewModel gone in e.OldItems)
                 {
                     App.MarkedMail.Remove(gone.Model);
-                    if (gone.Flagged || gone.Priority) App.MarkedMail.ScheduleRefresh(TimeSpan.FromSeconds(5));
+                    if (gone.Flagged || gone.Priority || gone.Unread) App.MarkedMail.ScheduleRefresh(TimeSpan.FromSeconds(5));
                 }
         };
         if (App.MarkedMail is not null)
+        {
             App.MarkedMail.Refreshed += (_, mark) =>
                 Application.Current?.Dispatcher.BeginInvoke(new Action(() => OnMarkedMailRefreshed(mark)));
+            App.MarkedMail.Changed += (_, _) =>
+                Application.Current?.Dispatcher.BeginInvoke(new Action(UpdateMarkCounts));
+        }
 
         // Subscribe once for the lifetime of the VM (App.Drafts is a singleton).
         if (!_draftSubscribed && App.Drafts is not null)
@@ -496,7 +498,13 @@ public partial class MainViewModel : ObservableObject
         if (App.MailPoller is not null)
         {
             App.MailPoller.MessagesPolled += (_, ev) =>
-                Application.Current?.Dispatcher.BeginInvoke(new Action(() => { OnInboxPolled(ev); RefreshCountsIfDue(ev.Account.Id); }));
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    OnInboxPolled(ev);
+                    RefreshCountsIfDue(ev.Account.Id);
+                    // New mail joins the all-unread views once the rules and spam filter have filed it.
+                    if (ev.NewUids?.Count > 0) App.MarkedMail?.ScheduleRefresh(TimeSpan.FromSeconds(15), MailMark.Unread);
+                }));
         }
 
         // Rules file mail into folders on the server; without this the
@@ -571,7 +579,11 @@ public partial class MainViewModel : ObservableObject
                 }
             }
             Apply(accountVm.Folders);
-            if (changed > 0) UpdateListEmptyState();
+            if (changed > 0)
+            {
+                UpdateListEmptyState();
+                App.MarkedMail?.ScheduleRefresh(TimeSpan.FromSeconds(5), MailMark.Unread);
+            }
             ActivityLog.Write("COUNT", $"{accountVm.Model.EmailAddress}: unread badges refreshed, {changed} changed");
         }
         catch (OperationCanceledException) { }
@@ -640,6 +652,16 @@ public partial class MainViewModel : ObservableObject
         // without this check the refresh would clobber the new folder's list
         // with stale data from the folder we started loading.
         if (!ReferenceEquals(SelectedFolder, folder)) return;
+
+        // Nothing new since the last look (most polls): leave the list alone, so it
+        // doesn't shift under someone reading or scrolling it.
+        static string KeyOf(Message m) => $"{m.Id}|{m.Unread}|{m.Flagged}|{m.Priority}";
+        if (!_serverSearchActive
+            && ok.Value.Select(KeyOf).SequenceEqual(Messages.Where(m => !m.OlderMatch).Select(m => KeyOf(m.Model))))
+        {
+            CorrectBadge(folder, ok.Value);
+            return;
+        }
 
         // Snapshot the current selection PLUS its loaded body. We're about to
         // rebuild the message list with fresh envelope objects from IMAP —
@@ -771,6 +793,11 @@ public partial class MainViewModel : ObservableObject
             _ = LoadFoldersAsync(vm, autoSelectInbox: isPrimary);
             isPrimary = false;
         }
+        UpdateMarkCounts();
+        // The account rows were rebuilt and the list emptied: reopen the same view on the new ones.
+        if (OpenView is { } was)
+            _ = ShowMarkViewAsync(Accounts.FirstOrDefault(a => a.Model.Id == was.Account?.Id)?.MarkViews
+                .First(v => v.Mark == was.Mark) ?? AllMarkViews.First(v => v.Mark == was.Mark));
 
         // LoadFoldersAsync flags missing passwords synchronously (before its
         // first await), so NeedsPassword is already set here. Don't overwrite
@@ -1030,6 +1057,7 @@ public partial class MainViewModel : ObservableObject
         }
         var vm = new AccountViewModel(account);
         Accounts.Add(vm);
+        App.MarkedMail?.ScheduleRefresh(TimeSpan.FromSeconds(10));
         // Newly-added account during a session: auto-select its inbox iff nothing
         // else is selected. If the user already has another folder open, don't
         // yank them away.
@@ -1037,37 +1065,38 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Sidebar "Flagged" / "Priority" views: every message carrying that mark
-    /// in every folder of every account (with a saved password), newest
+    /// Sidebar all-mail views: every unread / priority / flagged message in
+    /// every folder of one account or all (with a saved password), newest
     /// first. Accounts are searched in parallel. Rows keep their own
     /// account/folder, so reading, (un)marking, moving and deleting work
     /// exactly as in a folder.
     /// </summary>
-    [RelayCommand]
-    private Task ShowFlaggedAsync() => ShowMarkedAsync(MailMark.Flagged);
-
-    [RelayCommand]
-    private Task ShowPriorityAsync() => ShowMarkedAsync(MailMark.Priority);
-
-    private async Task ShowMarkedAsync(MailMark mark)
+    [RelayCommand(AllowConcurrentExecutions = true)] // a second click while the first still checks the server
+    private async Task ShowMarkViewAsync(MarkViewModel? view)
     {
-        if (!HasAccounts) return;
+        if (view is null || !HasAccounts) return;
+        var mark = view.Mark;
 
+        // A folder load cancelled here returns without clearing IsBusy.
         _messageLoadCts?.Cancel();
+        _olderCts?.Cancel();
+        IsBusy = false;
+        // The message that was open is no longer being looked at, so it isn't marked read later.
+        CancelPendingMarkRead();
         if (SelectedFolder is not null) SelectedFolder.IsSelected = false;
         SelectedFolder = null;
-        MarkedView = mark;
+        OpenView = view;
         _serverSearchActive = false;
 
         // Instant: paint the last known list (memory / marked-mail.json).
         var cache = App.MarkedMail;
-        var hadCache = cache.HasData(mark);
+        var hadCache = cache.HasData(mark, view.Account?.Id);
         _flaggedLoading = !hadCache;
-        RenderMarkedFromCache(mark, keepSelection: false);
-        var label = mark == MailMark.Priority ? "Priority" : "Flagged";
+        RenderMarkedFromCache(view, keepSelection: false);
+        var label = view.Name;
         StatusMessage = hadCache
             ? $"{label}: {Messages.Count} messages · checking the server for changes…"
-            : $"Finding {MarkNoun(mark)} messages in all folders…";
+            : $"Finding {MarkNoun(mark)} messages in {view.Where}…";
 
         // Then confirm against the server in the background. Refreshed →
         // OnMarkedMailRefreshed re-renders if this view is still open.
@@ -1080,12 +1109,12 @@ public partial class MainViewModel : ObservableObject
     /// refresh is replacing the list under the user — keep the open message
     /// (and its loaded body) and skip the rebuild entirely when nothing changed.
     /// </summary>
-    private void RenderMarkedFromCache(MailMark mark, bool keepSelection)
+    private void RenderMarkedFromCache(MarkViewModel view, bool keepSelection)
     {
-        var list = App.MarkedMail.Get(mark);
-        _flaggedProblem = App.MarkedMail.Problems(mark);
+        var list = App.MarkedMail.Get(view.Mark, view.Account?.Id);
+        _flaggedProblem = App.MarkedMail.Problems(view.Mark, view.Account?.Id);
 
-        static string KeyOf(Message m) => $"{m.AccountId}|{m.FolderId}|{m.Id}|{m.Flagged}|{m.Priority}";
+        static string KeyOf(Message m) => $"{m.AccountId}|{m.FolderId}|{m.Id}|{m.Flagged}|{m.Priority}|{m.Unread}";
         if (keepSelection && list.Select(KeyOf).SequenceEqual(Messages.Select(v => KeyOf(v.Model))))
         {
             UpdateListEmptyState();
@@ -1093,14 +1122,25 @@ public partial class MainViewModel : ObservableObject
         }
 
         var sel = SelectedMessage?.Model;
+        // Opening an email marks it read, which drops it from the unread list: keep the
+        // one being read on screen until another is opened.
+        bool Is(Message a, Message b) => a.AccountId == b.AccountId && a.FolderId == b.FolderId && a.Id == b.Id;
+        var reading = keepSelection && view.Mark == MailMark.Unread && sel is { Unread: false }
+            && !list.Any(m => Is(m, sel)) ? sel : null;
+        var emails = Accounts.ToDictionary(a => a.Model.Id, a => a.EmailAddress);
+        MessageViewModel Row(Message m) => new(m)
+        {
+            Origin = FolderLabel(m.FolderId)
+                + (view.Account is null && emails.Count > 1 && emails.TryGetValue(m.AccountId, out var e) ? $" · {e}" : ""),
+        };
         Messages.Clear();
-        foreach (var m in list) Messages.Add(new MessageViewModel(m));
+        foreach (var m in list) Messages.Add(Row(m));
+        if (reading is not null) InsertByDate(Row(reading));
         MarkGroupTransitions();
 
         if (keepSelection && sel is not null)
         {
-            var again = Messages.FirstOrDefault(v => v.Model.AccountId == sel.AccountId
-                && v.Model.FolderId == sel.FolderId && v.Model.Id == sel.Id);
+            var again = Messages.FirstOrDefault(v => Is(v.Model, sel));
             if (again is not null)
             {
                 again.Model.BodyHtml = sel.BodyHtml;
@@ -1115,21 +1155,30 @@ public partial class MainViewModel : ObservableObject
         {
             SelectedMessage = null;
             FolderLoaded?.Invoke(this, EventArgs.Empty);
-            var first = Messages.FirstOrDefault();
+            // Not in Unread: opening the first email would mark it read just for looking at the list.
+            var first = view.Mark == MailMark.Unread ? null : Messages.FirstOrDefault();
             if (first is not null) _ = SelectMessageAsync(first);
         }
         UpdateListEmptyState();
     }
 
+    /// <summary>Put the current counts on every all-mail view in the sidebar.</summary>
+    private void UpdateMarkCounts()
+    {
+        if (App.MarkedMail is not { } cache) return;
+        foreach (var v in AllMarkViews.Concat(Accounts.SelectMany(a => a.MarkViews)))
+            v.Count = cache.Count(v.Mark, v.Account?.Id);
+    }
+
     /// <summary>Background refresh finished (worker thread) → re-render if that view is open.</summary>
     private void OnMarkedMailRefreshed(MailMark mark)
     {
-        if (MarkedView != mark) return;
+        if (OpenView is not { } view || view.Mark != mark) return;
         var firstLoad = _flaggedLoading;
         _flaggedLoading = false;
-        RenderMarkedFromCache(mark, keepSelection: !firstLoad);
-        var label = mark == MailMark.Priority ? "Priority" : "Flagged";
-        StatusMessage = (Messages.Count == 0 ? $"No {MarkNoun(mark)} messages." : $"{label}: {Messages.Count} messages in all folders.")
+        RenderMarkedFromCache(view, keepSelection: !firstLoad);
+        var label = view.Name;
+        StatusMessage = (Messages.Count == 0 ? $"No {MarkNoun(mark)} messages." : $"{label}: {Messages.Count} messages in {view.Where}.")
             + (_flaggedProblem.Length > 0 ? " " + _flaggedProblem : "");
     }
 
@@ -1142,7 +1191,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ClearAllMarksAsync()
     {
-        if (MarkedView is not { } mark) return;
+        if (MarkedView is not { } mark || mark == MailMark.Unread) return;
         var targets = Messages.Where(m => mark == MailMark.Priority ? m.Priority : m.Flagged).ToList();
         if (targets.Count == 0) return;
 
@@ -1195,13 +1244,13 @@ public partial class MainViewModel : ObservableObject
         if (folder is null)
         {
             // The ribbon's Refresh passes SelectedFolder, which is null in
-            // the Flagged/Priority views — reload that view instead.
-            if (MarkedView is { } mark) await ShowMarkedAsync(mark);
+            // the all-mail views — reload that view instead.
+            if (OpenView is { } open) await ShowMarkViewAsync(open);
             return;
         }
         if (IsMarkedViewActive)
         {
-            MarkedView = null;
+            OpenView = null;
             _flaggedLoadCts?.Cancel();
         }
         if (SelectedFolder is not null) SelectedFolder.IsSelected = false;
@@ -1652,6 +1701,7 @@ public partial class MainViewModel : ObservableObject
         {
             message.Model.Unread = !seen;
             message.OnReadStateChanged();
+            App.MarkedMail?.SetMarked(message.Model, MailMark.Unread, !seen);
             // Update the folder's unread count in the sidebar
             UpdateFolderUnreadCount(message.Model, seen ? -1 : +1);
         }
@@ -2015,6 +2065,7 @@ public partial class MainViewModel : ObservableObject
 
     private static string FolderLabel(string path)
     {
+        if (path.Equals("INBOX", StringComparison.OrdinalIgnoreCase)) return "Inbox";
         var p = path.StartsWith("INBOX.", StringComparison.OrdinalIgnoreCase) || path.StartsWith("INBOX/", StringComparison.OrdinalIgnoreCase)
             ? path[6..] : path;
         return p.Replace(".", " › ").Replace("/", " › ");
@@ -2158,6 +2209,7 @@ public partial class MainViewModel : ObservableObject
             }
             folder.Model.UnreadCount = 0;
             folder.OnUnreadChanged();
+            App.MarkedMail?.FolderRead(account.Id, folder.Model.FullPath);
             StatusMessage = $"{folder.Name}: {ok.Value} message(s) marked read.";
         }
         else
