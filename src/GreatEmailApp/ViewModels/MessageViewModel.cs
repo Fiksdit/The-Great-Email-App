@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/MessageViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-02 | Rev: 3
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 4
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 4: OlderMatch.
 
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,6 +15,10 @@ public partial class MessageViewModel : ObservableObject
     [ObservableProperty] private bool isFirstInGroup;
 
     public Message Model { get; }
+
+    /// <summary>Older than the loaded list; fetched because a filter pill matches it.
+    /// The All pill leaves it out.</summary>
+    public bool OlderMatch { get; init; }
 
     public string Id => Model.Id;
     public string Sender => Model.Sender;

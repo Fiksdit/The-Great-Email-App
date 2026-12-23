@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 17
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 18
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 18: ListFilteredAsync: a folder's unread / flagged / priority mail of any age (FIX-2026-12-23-001).
 // Rev 17: connects through ServerDialer: a hung connection is dialed again (FIX-2026-12-22-004).
 // Rev 16: ListMessagesAsync also fetches References + Authentication-Results so
 //         Map can set Message.IsReply / DkimSigned for the spam filter.
@@ -120,17 +121,7 @@ public sealed class ImapService : IImapService
             // §14 — fetch the most recent `limit` items by sequence number.
             int start = Math.Max(0, total - limit);
             var summaries = await folder.FetchAsync(start, -1,
-                new FetchRequest(
-                    MessageSummaryItems.Envelope |
-                    MessageSummaryItems.Flags |
-                    MessageSummaryItems.UniqueId |
-                    MessageSummaryItems.PreviewText |
-                    MessageSummaryItems.BodyStructure)
-                {
-                    // For the spam filter's fake-reply and unsigned-sender checks.
-                    Headers = new HeaderSet(new[] { "References", "Authentication-Results" }),
-                },
-                ct);
+                ListRowRequest(), ct);
 
             var messages = summaries
                 .OrderByDescending(s => s.Date)
@@ -145,6 +136,50 @@ public sealed class ImapService : IImapService
         {
             return Result.Fail<List<Message>>(SanitizeError(ex), ex);
         }
+    }
+
+    /// <summary>Everything a mail-list row and the spam filter need, without the body.</summary>
+    private static FetchRequest ListRowRequest() => new(
+        MessageSummaryItems.Envelope |
+        MessageSummaryItems.Flags |
+        MessageSummaryItems.UniqueId |
+        MessageSummaryItems.PreviewText |
+        MessageSummaryItems.BodyStructure)
+    {
+        // For the spam filter's fake-reply and unsigned-sender checks.
+        Headers = new HeaderSet(new[] { "References", "Authentication-Results" }),
+    };
+
+    public async Task<Result<(List<Message> Messages, int Total)>> ListFilteredAsync(
+        Account account, string password, string folderFullPath, FolderFilter filter,
+        int limit = 500, CancellationToken ct = default)
+    {
+        try
+        {
+            using var client = new ImapClient();
+            await ConnectAndAuthenticateAsync(client, account, password, ct);
+            var folder = await GetFolderByPathAsync(client, folderFullPath, ct);
+            if (folder is null) return Result.Fail<(List<Message>, int)>($"Folder not found: {folderFullPath}");
+            await folder.OpenAsync(FolderAccess.ReadOnly, ct);
+
+            var uids = await folder.SearchAsync(filter switch
+            {
+                FolderFilter.Unread  => SearchQuery.NotSeen,
+                FolderFilter.Flagged => SearchQuery.Flagged,
+                _                    => SearchQuery.HasKeyword(MailMarks.PriorityKeyword),
+            }, ct);
+            var newest = uids.OrderByDescending(u => u.Id).Take(limit).ToList(); // §14
+            var messages = newest.Count == 0
+                ? new List<Message>()
+                : (await folder.FetchAsync(newest, ListRowRequest(), ct))
+                    .OrderByDescending(s => s.Date)
+                    .Select(s => Map(s, account.Id, folderFullPath))
+                    .ToList();
+
+            await client.DisconnectAsync(true, ct);
+            return Result.Ok((messages, uids.Count));
+        }
+        catch (Exception ex) { return Result.Fail<(List<Message>, int)>(SanitizeError(ex), ex); }
     }
 
     public async Task<Result<bool>> SetSeenAsync(

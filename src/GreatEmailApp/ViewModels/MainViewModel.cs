@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 28
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 29
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 29: Unread / Flagged / Priority pills also fetch matches older than the newest
+//         200, and badges follow mail read on other devices: corrected when a folder
+//         is opened and every 5 minutes (FIX-2026-12-23-001).
 // Rev 28: Mark as spam moves first, then blocks and learns, so a failed move that is
 //         clicked again doesn't teach the filter twice; a failed move says the mail
 //         is still here and is logged (FIX-2026-12-22-004).
@@ -182,7 +185,84 @@ public partial class MainViewModel : ObservableObject
     partial void OnFilterChanged(string value)
     {
         System.Windows.Data.CollectionViewSource.GetDefaultView(Messages)?.Refresh();
+        MarkGroupTransitions();
         UpdateListEmptyState();
+        _ = LoadOlderMatchesAsync();
+    }
+
+    // ─── Filter matches older than the loaded list (FIX-2026-12-23-001) ───
+
+    /// <summary>How many of a folder's newest messages the list loads (§14).</summary>
+    private const int ListLimit = 200;
+    // "Looking for older …" while the server is asked, or why that failed.
+    private bool _olderLoading;
+    private string _olderProblem = "";
+    private CancellationTokenSource? _olderCts;
+
+    private static GreatEmailApp.Core.Services.FolderFilter? KindOf(string pill) => pill switch
+    {
+        "Unread"   => GreatEmailApp.Core.Services.FolderFilter.Unread,
+        "Flagged"  => GreatEmailApp.Core.Services.FolderFilter.Flagged,
+        "Priority" => GreatEmailApp.Core.Services.FolderFilter.Priority,
+        _          => null,
+    };
+
+    /// <summary>
+    /// With a pill on and only part of the folder loaded, ask the server for every
+    /// match and add the older ones. They're marked OlderMatch, so All stays "the
+    /// newest 200" without odd old messages at the end.
+    /// </summary>
+    private async Task LoadOlderMatchesAsync()
+    {
+        _olderCts?.Cancel();
+        _olderLoading = false;
+        _olderProblem = "";
+        if (KindOf(Filter) is not { } kind || SelectedFolder is not { } folder || _serverSearchActive
+            || IsBusy || Messages.Count(m => !m.OlderMatch) < ListLimit) return;
+        var account = Accounts.FirstOrDefault(a => a.Model.Id == folder.Model.AccountId)?.Model;
+        if (account is null || _creds.Read(account.Id) is not { } creds) return;
+
+        var cts = _olderCts = new CancellationTokenSource();
+        _olderLoading = true;
+        UpdateListEmptyState();
+        var res = await _imap.ListFilteredAsync(account, creds.Password, folder.Model.FullPath, kind, 500, cts.Token);
+        // Another pill, folder or load took over: its own call owns the state now.
+        if (cts.IsCancellationRequested || !ReferenceEquals(SelectedFolder, folder)) return;
+        _olderLoading = false;
+        if (res is Result<(List<Message> Messages, int Total)>.Ok ok)
+        {
+            var have = Messages.Select(m => m.Model.Id).ToHashSet();
+            foreach (var m in ok.Value.Messages.Where(m => !have.Contains(m.Id)))
+                InsertByDate(new MessageViewModel(m) { OlderMatch = true });
+            MarkGroupTransitions();
+            if (kind == GreatEmailApp.Core.Services.FolderFilter.Unread) SetFolderUnread(folder, ok.Value.Total);
+        }
+        else _olderProblem = $"Couldn't look for older ones: {res.AsError}";
+        UpdateListEmptyState();
+    }
+
+    /// <summary>Put a row where its date belongs: mail filed late can be older than
+    /// rows that arrived before it, so the older matches don't all go at the end.</summary>
+    private void InsertByDate(MessageViewModel row)
+    {
+        int at = Messages.Count;
+        while (at > 0 && (Messages[at - 1].Model.SentAt ?? DateTimeOffset.MinValue) < (row.Model.SentAt ?? DateTimeOffset.MinValue)) at--;
+        Messages.Insert(at, row);
+    }
+
+    /// <summary>The server's own count for a folder: put it on the badge.</summary>
+    private static void SetFolderUnread(FolderViewModel folder, int unread)
+    {
+        if (folder.Model.UnreadCount == unread) return;
+        folder.Model.UnreadCount = unread;
+        folder.OnUnreadChanged();
+    }
+
+    /// <summary>A listing shorter than the limit is the whole folder, so its unread
+    /// mail is the true count, whatever other devices read in the meantime.</summary>
+    private static void CorrectBadge(FolderViewModel folder, IReadOnlyCollection<Message> listed)
+    {
+        if (listed.Count < ListLimit) SetFolderUnread(folder, listed.Count(m => m.Unread));
     }
 
     partial void OnIsBusyChanged(bool value) => UpdateListEmptyState();
@@ -229,7 +309,17 @@ public partial class MainViewModel : ObservableObject
             ShowAllFlaggedLink = false;
             return;
         }
-        if (IsMarkedViewActive && Messages.Count > 0)
+        if (_olderLoading && SelectedFolder is not null && !HasSearchText)
+        {
+            ListEmptyText = $"Looking for older {Filter.ToLowerInvariant()} messages…";
+            ShowAllFlaggedLink = false;
+        }
+        else if (_olderProblem.Length > 0 && SelectedFolder is not null && !HasSearchText)
+        {
+            ListEmptyText = $"No {Filter.ToLowerInvariant()} messages among the newest {ListLimit}. {_olderProblem}";
+            ShowAllFlaggedLink = false;
+        }
+        else if (IsMarkedViewActive && Messages.Count > 0)
         {
             // The list has mail; the pill or the search box is hiding all of it.
             ListEmptyText = HasSearchText ? "No matches in this list." : $"No {Filter.ToLowerInvariant()} messages in this list.";
@@ -258,11 +348,9 @@ public partial class MainViewModel : ObservableObject
             // A collapsed folder's badge counts its subfolders too, so "nothing
             // unread" here looked like a wrong badge. Say where the mail is.
             UnreadElsewhere = folder.UnreadSubfolders().ToList();
-            ListEmptyText = folder.UnreadCount > 0
-                ? $"{folder.UnreadCount} unread in this folder, older than the messages listed here."
-                : UnreadElsewhere.Count > 0
-                    ? "No unread messages in this folder. The unread mail is in:"
-                    : "No unread messages in this folder.";
+            ListEmptyText = UnreadElsewhere.Count > 0
+                ? "No unread messages in this folder. The unread mail is in:"
+                : "No unread messages in this folder.";
             ShowAllFlaggedLink = false;
         }
         else
@@ -275,6 +363,7 @@ public partial class MainViewModel : ObservableObject
     partial void OnSearchTextChanged(string value)
     {
         System.Windows.Data.CollectionViewSource.GetDefaultView(Messages)?.Refresh();
+        MarkGroupTransitions();
         OnPropertyChanged(nameof(HasSearchText));
         UpdateListEmptyState();
 
@@ -308,7 +397,7 @@ public partial class MainViewModel : ObservableObject
             "Unread"   => m.Unread,
             "Flagged"  => m.Flagged,
             "Priority" => m.Priority,
-            _          => true,  // "All" or anything unrecognized.
+            _          => !m.OlderMatch,  // "All" or anything unrecognized.
         };
         if (!passesPill) return false;
 
@@ -407,7 +496,7 @@ public partial class MainViewModel : ObservableObject
         if (App.MailPoller is not null)
         {
             App.MailPoller.MessagesPolled += (_, ev) =>
-                Application.Current?.Dispatcher.BeginInvoke(new Action(() => OnInboxPolled(ev)));
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() => { OnInboxPolled(ev); RefreshCountsIfDue(ev.Account.Id); }));
         }
 
         // Rules file mail into folders on the server; without this the
@@ -423,6 +512,18 @@ public partial class MainViewModel : ObservableObject
     }
 
     private readonly Dictionary<string, CancellationTokenSource> _countRefresh = new();
+    private readonly Dictionary<string, DateTime> _countedAt = new();
+    // NOTE: mail read on the phone or another PC changes counts without anything
+    // happening here. 5 minutes: one short connection per account, not one per poll.
+    private static readonly TimeSpan CountEvery = TimeSpan.FromMinutes(5);
+
+    /// <summary>After a poll: re-read the account's badges if that's due. UI thread only.</summary>
+    private void RefreshCountsIfDue(string accountId)
+    {
+        if (_countRefresh.ContainsKey(accountId)) return;
+        if (!_countedAt.TryGetValue(accountId, out var last)) { _countedAt[accountId] = DateTime.UtcNow; return; } // startup just loaded them
+        if (DateTime.UtcNow - last >= CountEvery) ScheduleFolderCountRefresh(accountId);
+    }
 
     /// <summary>
     /// Re-read one account's unread counts from the server a moment from now.
@@ -434,6 +535,7 @@ public partial class MainViewModel : ObservableObject
         if (_countRefresh.TryGetValue(accountId, out var old)) old.Cancel();
         var cts = new CancellationTokenSource();
         _countRefresh[accountId] = cts;
+        _countedAt[accountId] = DateTime.UtcNow;
         _ = RefreshFolderCountsAsync(accountId, cts.Token);
     }
 
@@ -470,7 +572,7 @@ public partial class MainViewModel : ObservableObject
             }
             Apply(accountVm.Folders);
             if (changed > 0) UpdateListEmptyState();
-            ActivityLog.Write("COUNT", $"{accountVm.Model.EmailAddress}: unread badges refreshed after rule moves, {changed} changed");
+            ActivityLog.Write("COUNT", $"{accountVm.Model.EmailAddress}: unread badges refreshed, {changed} changed");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -549,10 +651,18 @@ public partial class MainViewModel : ObservableObject
         var snapBodyHtml = SelectedMessage?.Model.BodyHtml;
         var snapBodyPlain = SelectedMessage?.Model.BodyPlain;
 
+        // Keep the pill's older matches on screen through the rebuild, or they
+        // would vanish at the next poll.
+        var listed = ok.Value.Select(m => m.Id).ToHashSet();
+        var older = ok.Value.Count < ListLimit
+            ? new List<MessageViewModel>()
+            : Messages.Where(m => m.OlderMatch && !listed.Contains(m.Model.Id)).ToList();
         Messages.Clear();
         foreach (var m in ok.Value)
             Messages.Add(new MessageViewModel(m));
+        foreach (var m in older) InsertByDate(m);
         MarkGroupTransitions();
+        CorrectBadge(folder, ok.Value);
 
         StartBodyPrefetch(account, creds.Value.Password, folder.Model.FullPath, ok.Value);
 
@@ -1149,6 +1259,7 @@ public partial class MainViewModel : ObservableObject
             foreach (var m in ok.Value)
                 Messages.Add(new MessageViewModel(m));
             MarkGroupTransitions();
+            CorrectBadge(folder, ok.Value);
             StatusMessage = $"{folder.Name}: {ok.Value.Count} messages.";
 
             // Index for search — fire and forget, never block the UI on disk I/O.
@@ -1182,6 +1293,7 @@ public partial class MainViewModel : ObservableObject
             StatusMessage = $"Failed to load {folder.Name}: {f.Error}";
         }
         IsBusy = false;
+        if (ReferenceEquals(SelectedFolder, folder)) await LoadOlderMatchesAsync();
     }
 
     [RelayCommand]
@@ -1304,7 +1416,7 @@ public partial class MainViewModel : ObservableObject
             {
                 foreach (var (vm, uid) in items)
                 {
-                    if (vm.Unread) UpdateFolderUnreadCount(vm.Model.FolderId, -1);
+                    if (vm.Unread) UpdateFolderUnreadCount(vm.Model, -1);
                     Messages.Remove(vm);
                     _ = App.MessageCache.RemoveAsync(account.Id, vm.Model.FolderId, uid);
                     moved++;
@@ -1541,7 +1653,7 @@ public partial class MainViewModel : ObservableObject
             message.Model.Unread = !seen;
             message.OnReadStateChanged();
             // Update the folder's unread count in the sidebar
-            UpdateFolderUnreadCount(message.Model.FolderId, seen ? -1 : +1);
+            UpdateFolderUnreadCount(message.Model, seen ? -1 : +1);
         }
         else if (!silent)
         {
@@ -1549,11 +1661,13 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void UpdateFolderUnreadCount(string folderPath, int delta)
+    // By account too: every account has an INBOX, and the first one used to get
+    // the change whichever account the message was in.
+    private void UpdateFolderUnreadCount(Message message, int delta)
     {
-        foreach (var acc in Accounts)
+        foreach (var acc in Accounts.Where(a => a.Model.Id == message.AccountId))
         {
-            var match = FindFolder(acc.Folders, folderPath);
+            var match = FindFolder(acc.Folders, message.FolderId);
             if (match is not null)
             {
                 match.Model.UnreadCount = Math.Max(0, match.Model.UnreadCount + delta);
@@ -1833,7 +1947,7 @@ public partial class MainViewModel : ObservableObject
         if (res is Result<string>.Ok)
         {
             // Optimistic UI: drop the message from the current list.
-            if (m.Unread) UpdateFolderUnreadCount(m.Model.FolderId, -1);
+            if (m.Unread) UpdateFolderUnreadCount(m.Model, -1);
             Messages.Remove(m);
             // ...and from the cache, so the folder's instant pre-paint and
             // search stop showing it where it no longer is.
@@ -1881,7 +1995,7 @@ public partial class MainViewModel : ObservableObject
             m.Model.FolderId, uid, f.Model.FullPath);
         if (res.IsOk)
         {
-            if (m.Unread) UpdateFolderUnreadCount(m.Model.FolderId, -1);
+            if (m.Unread) UpdateFolderUnreadCount(m.Model, -1);
             Messages.Remove(m);
             _ = App.MessageCache.RemoveAsync(account.Id, m.Model.FolderId, uid);
             if (SelectedMessage == m) SelectedMessage = Messages.FirstOrDefault();
@@ -2388,10 +2502,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SetFilter(string f) => Filter = f;
 
+    // Visible rows only: a date heading sits on its group's first row, and vanished
+    // when a pill or the search box hid that row.
     private void MarkGroupTransitions()
     {
         string? prev = null;
-        foreach (var msg in Messages)
+        foreach (var msg in VisibleMessages())
         {
             msg.IsFirstInGroup = msg.Group != prev;
             prev = msg.Group;

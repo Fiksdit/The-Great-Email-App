@@ -4,6 +4,37 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-23-001 — Unread filter hid older unread mail; badge counted mail already read
+**Area:** Mail list filters and folder badges / MainViewModel, ImapService.ListFilteredAsync
+**Status:** ✅ Fixed; checked in the running app
+**Priority:** P2 (unread mail the filter never showed)
+
+**Symptom**
+- 2026-12-23: 3D Printer Suppliers showed a 1; its Unread filter said "1 unread in this folder, older than the messages listed here" and showed nothing (wording from FIX-2026-12-22-003).
+
+**Root cause, two separate faults**
+- Stale badge: the server had 0 unread of 89. Badges were re-read only after a rule moved mail, so mail read elsewhere (probably what happened here; not proven) stayed counted.
+- Filters looked only at the newest 200 loaded. Vendor Ads had 39 unread and could show 2.
+- Found on the way: a read/unread change was applied to the first account with a folder of that name, so reading mail in a second account's INBOX changed the first account's badge.
+
+**Tried**
+- FIX-2026-12-22-003 explained the gap in words instead of showing the mail. Wrong answer, and it trusted the badge.
+- Adding the older matches at the end of the list: out of date order, since mail filed late can be older than rows before it. Now inserted by date.
+
+**Fix**
+- Unread, Flagged and Priority ask the server for every match in the folder (newest 500) when more than the loaded 200 may exist. All still shows just the newest 200.
+- Badges: corrected from the server's own answer when a folder is opened or filtered, and re-read every 5 minutes per account.
+- Read/unread changes go to the right account's badge.
+- Date headings are worked out from the visible rows, so a filter or search no longer drops them.
+
+**Files changed**
+- src/GreatEmailApp.Core/Services/ImapService.cs (Rev 18), IImapService.cs (Rev 9)
+- src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 29), MessageViewModel.cs (Rev 4)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-22-004 — Mark as spam sometimes left the email in the folder
 **Area:** ImapService / SmtpService connect, MainViewModel.MarkAsSpamOneAsync
 **Status:** ✅ Fixed; the retry has recovered real hung connections overnight

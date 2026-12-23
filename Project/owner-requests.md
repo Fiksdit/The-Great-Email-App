@@ -30,6 +30,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-23 — Unread filter must show the unread email
+> "it says 1 unread in this folder older than the messages listed here, and doesn't show the unread message"
+
+- **Went to:** FIX-2026-12-23-001.
+
 ### 2026-12-22 — Mark as spam sometimes needs a second click
 > "sometimes when i click mark as spam the message stays in the inbox or folder, and I have to click it again to get it to move"
 
