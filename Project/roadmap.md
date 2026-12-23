@@ -90,7 +90,7 @@ Core email workflow that makes the app actually usable.
 | P1-19 | **Easier pane splitters** | ✅ v0.17.0 (2026-12-18) | **Owner ask (2026-12-18):** the grab area was 1px. Now 9px (still a 1px line; turns accent-coloured on hover). Pane widths are now saved and restored (AppSettings.SidebarWidth / MailListWidth existed but were never used) |
 | P1-20 | **Appearance choices** (Settings › Appearance) | ✅ v0.17.0 (2026-12-18) | **Owner ask (2026-12-18)**, before Pam's design pass. Colour palettes (Default = original design, Ocean, Forest, Plum, Rose, Amber, Graphite: accent + faint background tint); accent swatches incl. **Windows accent colour**; Light/Dark/System now follows Windows live; **Density** now works (it was saved but did nothing); **Email text size** (and the status-bar zoom slider, which was never connected). Not done, possible next: reading pane below the list or off, app font size, sender pictures on/off |
 | P1-21 | **Refresh button** (Home tab, F5) | ✅ DONE 2026-12-21 | **Owner ask (2026-12-21):** "a refresh or sync button to the app itself, so we can manually refresh and or pull data from the accounts". One click: new mail on every account, every account's folder list and counts, the open folder, and rules/settings from the cloud; label reads "Refreshing…" while it runs. F5 does the same (was Send/Receive only). |
-| P1-23 | **All-mail views** (Unread, Priority, Flagged) | ✅ DONE 2026-12-23 | **Owner ask (2026-12-23):** one list per status, for one account or all of them. Sidebar "All accounts" rows with counts; an icon row under each account. Unread leaves out Spam, Trash, Sent and Drafts, keeps up to 2,000 per account, and opens no email by itself. Rows name their folder. Filters and folder buttons over the list are icons with tooltips. `MarkViewModel`, `MarkedMailCache`. |
+| P1-23 | **All-mail views** (Unread, Priority, Flagged) | ✅ v0.19.0 (2026-12-23) | **Owner ask (2026-12-23):** one list per status, for one account or all of them. Sidebar "All accounts" rows with counts; an icon row under each account. Unread leaves out Spam, Trash, Sent and Drafts, keeps up to 2,000 per account, and opens no email by itself. Rows name their folder. Filters and folder buttons over the list are icons with tooltips. `MarkViewModel`, `MarkedMailCache`. |
 
 ---
 
@@ -264,6 +264,36 @@ Compose, search, notifications, HTML rendering.
 Customer-readable release notes. Newest first. Surfaced in **Settings → About → What's new** and on the GitHub Releases page. Internal `FIX-YYYY-MM-DD-NNN` IDs map to entries in `Project/logs/fix_log.md` for engineering context — this section is the user-friendly view.
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
+
+### v0.19.0 — 2026-12-23
+**What's new**
+- **All your mail in one list.** The top of the sidebar has Unread, Priority and Flagged for all accounts together, each with a count. Each account has its own three as small icons under its name. Every email shows which folder it's in. Unread leaves out Spam, Trash, Sent and Drafts, and doesn't open anything until you click it.
+- **Priority filter** above the email list, next to Unread and Flagged.
+- **Icons above the email list** instead of words, on one line. Hover for the name.
+
+**Fixed**
+- The Unread, Flagged and Priority filters find matching emails of any age, not just among the newest 200 in the folder.
+- Folder badges correct themselves when mail is read on your phone or another PC.
+- If a folder has no unread mail but its subfolders do, the Unread filter links to them.
+- Mark as spam, moves and other actions no longer fail when the mail server doesn't answer the first time. The app tries again by itself.
+- The spam filter catches more cold sales pitches, including fake "Re:" replies.
+- Your own emails are no longer mistaken for spoofed ones on a newly added account.
+- The email list no longer shifts while you're reading it.
+
+### v0.18.0 — 2026-12-22
+**What's new**
+- **Right-click an email > Create rule...** A quick pop-up: move this sender, their whole domain, or emails with this subject. Mark priority, flag for review, mark read or send to Trash. It guesses the folder and adds to the folder rule you already have.
+- **Learn from my folders.** Settings > Rules > Learn from my folders... looks at where you've already filed mail and suggests a rule for each sender.
+- **Learn as you go.** Move two emails from the same sender into a folder and the app offers to always file them there, then offers to file the ones already in your Inbox or anywhere in the account.
+- **Refresh button** (Home tab, or F5): checks every account for new mail, reloads the folders and pulls your synced settings.
+- **Empty Trash** now deletes the folders inside Trash too, and the folder list updates straight away.
+- Rules you move up or down (new arrows on each rule) keep their order on every PC.
+
+**Fixed**
+- Rules switched to priority no longer switch back after a sync.
+- The folder box in the rule editor shows its text again.
+- Fake IRS and Social Security emails about money from non-government addresses go to spam.
+- The Folder name, Enter password and Passphrase windows no longer cut off their OK and Cancel buttons.
 
 ### v0.17.1 — 2026-12-18
 **Fixed**
