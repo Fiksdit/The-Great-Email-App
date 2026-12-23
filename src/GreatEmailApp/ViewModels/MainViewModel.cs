@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 27
+// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 28
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 28: Mark as spam moves first, then blocks and learns, so a failed move that is
+//         clicked again doesn't teach the filter twice; a failed move says the mail
+//         is still here and is logged (FIX-2026-12-22-004).
 // Rev 27: Priority pill. An empty Unread list says which subfolders hold the
 //         unread mail the badge counts, as links (FIX-2026-12-22-003).
 // Rev 26: learn as you go (P2-1h): moves into a folder are counted per sender;
@@ -1675,6 +1678,12 @@ public partial class MainViewModel : ObservableObject
     {
         if (m is null) return;
 
+        // Move first: if the server can't be reached the mail stays and the user
+        // clicks again, which must not log and teach the same email twice.
+        var sender = (m.SenderEmail ?? "").Trim();
+        var verb = string.IsNullOrEmpty(sender) ? "Marked as spam." : $"Blocked {sender} and moved to Junk.";
+        if (!await MoveToSpecialAsync(m, SpecialFolder.Junk, verb)) return;
+
         // Record the miss BEFORE learning from it, so the log shows what the
         // filter thought when it let this through (spam-review.jsonl).
         try
@@ -1687,7 +1696,6 @@ public partial class MainViewModel : ObservableObject
         }
         catch { /* the log must never block marking spam */ }
 
-        var sender = (m.SenderEmail ?? "").Trim();
         if (!string.IsNullOrEmpty(sender))
         {
             var cfg = App.SpamConfig.Load();
@@ -1700,9 +1708,6 @@ public partial class MainViewModel : ObservableObject
 
         // Teach the learning filter — catches the same campaign from new domains.
         App.SpamFilterEngine?.Learn(m.Model, isSpam: true);
-
-        var verb = string.IsNullOrEmpty(sender) ? "Marked as spam." : $"Blocked {sender} and moved to Junk.";
-        await MoveToSpecialAsync(m, SpecialFolder.Junk, verb);
     }
 
     /// <summary>
@@ -1813,14 +1818,15 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private async Task MoveToSpecialAsync(MessageViewModel? m, SpecialFolder dst, string verb)
+    /// <summary>True when the server moved it.</summary>
+    private async Task<bool> MoveToSpecialAsync(MessageViewModel? m, SpecialFolder dst, string verb)
     {
-        if (m is null) return;
+        if (m is null) return false;
         var account = Accounts.FirstOrDefault(a => a.Model.Id == m.Model.AccountId)?.Model;
-        if (account is null) return;
+        if (account is null) return false;
         var creds = _creds.Read(account.Id);
-        if (creds is null) return;
-        if (!uint.TryParse(m.Model.Id, out var uid)) return;
+        if (creds is null) return false;
+        if (!uint.TryParse(m.Model.Id, out var uid)) return false;
 
         StatusMessage = $"Moving to {dst}…";
         var res = await _imap.MoveToSpecialAsync(account, creds.Value.Password, m.Model.FolderId, uid, dst);
@@ -1835,11 +1841,14 @@ public partial class MainViewModel : ObservableObject
             if (SelectedMessage == m) SelectedMessage = Messages.FirstOrDefault();
             MarkGroupTransitions();
             StatusMessage = verb;
+            return true;
         }
         else if (res is Result<string>.Fail f)
         {
-            StatusMessage = $"Couldn't move: {f.Error}";
+            StatusMessage = $"Not moved, still in this folder: \"{m.Subject}\". {f.Error}";
+            ActivityLog.Write("MOVE", $"{account.EmailAddress} {m.Model.FolderId} uid {uid} to {dst}: FAILED {f.Error}");
         }
+        return false;
     }
 
     [RelayCommand]

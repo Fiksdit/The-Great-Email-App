@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 16
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 17
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 17: connects through ServerDialer: a hung connection is dialed again (FIX-2026-12-22-004).
 // Rev 16: ListMessagesAsync also fetches References + Authentication-Results so
 //         Map can set Message.IsReply / DkimSigned for the spam filter.
 // Rev 15: ListFolderSendersAsync — senders of every folder over one connection (P2-1h).
@@ -994,7 +995,8 @@ public sealed class ImapService : IImapService
             _                       => SecureSocketOptions.Auto,
         };
 
-        await client.ConnectAsync(account.ImapHost, account.ImapPort, options, ct);
+        var socket = await ServerDialer.DialAsync(account.ImapHost, account.ImapPort, ct);
+        await client.ConnectAsync(socket, account.ImapHost, account.ImapPort, options, ct);
         if (MailAuthMethod.IsOAuth(account.AuthMethod))
         {
             // "password" is only the Credential Manager marker here.

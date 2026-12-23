@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/SmtpService.cs
-// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 2
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-22 | Rev: 3
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 3: connects through ServerDialer: a hung connection is dialed again (FIX-2026-12-22-004).
 // Rev 2: XOAUTH2 login for Microsoft / Google accounts (P3-4).
 
 using GreatEmailApp.Core.Auth;
@@ -26,7 +27,9 @@ public sealed class SmtpService : ISmtpService
         {
             using var smtp = new SmtpClient { Timeout = 30_000 };
             var sec = MapEncryption(account.SmtpEncryption);
-            await smtp.ConnectAsync(account.SmtpHost, account.SmtpPort, sec, ct).ConfigureAwait(false);
+            // Same hung-connection retry as IMAP; nothing is sent until it's connected.
+            var socket = await ServerDialer.DialAsync(account.SmtpHost, account.SmtpPort, ct).ConfigureAwait(false);
+            await smtp.ConnectAsync(socket, account.SmtpHost, account.SmtpPort, sec, ct).ConfigureAwait(false);
 
             // Most servers want the bare mailbox name (the IMAP convention) — try
             // explicit Username first, fall back to the email address.

@@ -30,6 +30,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-22 — Mark as spam sometimes needs a second click
+> "sometimes when i click mark as spam the message stays in the inbox or folder, and I have to click it again to get it to move"
+
+- **Went to:** FIX-2026-12-22-004.
+
 ### 2026-12-22 — Priority filter; badge with nothing behind it
 > "it appears i can show flagged messages in the message view list, but not priority messages, also, federated is showing a "1" badge yet no unread or flagged messages show when i click on the filters"
 

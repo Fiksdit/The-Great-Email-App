@@ -4,6 +4,35 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-22-004 — Mark as spam sometimes left the email in the folder
+**Area:** ImapService / SmtpService connect, MainViewModel.MarkAsSpamOneAsync
+**Status:** ✅ Fixed; the retry has recovered real hung connections overnight
+**Priority:** P2 (any move, delete or mark could silently not happen)
+
+**Symptom**
+- 2026-12-22 15:15: Mark as spam on an American Express phish in Questions; it stayed. Status bar: "Couldn't move: Could not reach the server." A second click usually works.
+
+**Root cause**
+- Every action opens its own connection. About 1 in 150 to mail.fiksdit.com:993 never answers (36 of 5,519 polls), and Windows gives up after 21 s. The next connection, about a second later, nearly always works. The app never tried again.
+- Why the connections hang (InMotion or the network between) is not known.
+
+**Tried**
+- 12 plain connections in a row, 1.5 s apart: all answered in under 100 ms, so it isn't a simple rate limit.
+
+**Fix**
+- New ServerDialer: drops a hung try after 4 s and dials again (then 6 s, 10 s), for IMAP and SMTP. Only the dialing repeats, before login, so nothing can be moved or sent twice. Refused connections and unknown hosts still fail at once. Logged as CONN in activity.log.
+- Mark as spam moves the email first and only then blocks, logs and learns, so clicking again after a failure doesn't teach the filter twice.
+- A failed move names the email and says it's still in the folder; logged as MOVE.
+
+**Files changed**
+- src/GreatEmailApp.Core/Services/ServerDialer.cs (new), ImapService.cs (Rev 17), SmtpService.cs (Rev 3)
+- src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 28)
+- tests/GreatEmailApp.Tests/ServerDialerTests.cs (new, 7 tests)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-22-003 — Folder badge showed 1, Unread filter showed nothing
 **Area:** Mail list / MainViewModel.UpdateListEmptyState, FolderViewModel, MailList.xaml
 **Status:** ✅ Fixed; checked in the running app
