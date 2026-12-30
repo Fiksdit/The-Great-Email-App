@@ -30,6 +30,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-30 — Stop the spam filter learning from review folders
+> "Fix spam learning. Stop learning Needs Reviewed and Not Spam as spam, with tests; no release" (picked from the preflight choices)
+
+- **Went to:** FIX-2026-12-30-001. Goes out with the next release.
+
 ### 2026-12-23 — All unread / priority / flagged in one list; icons over the list
 > "do we have a "master" view all unread, priority, or flagged option that shows all the messages from one account that match this status, and second can one be built in that shows all the messages from all of my accounts at once"
 > "can we get icons for the ones in the list view, as the wording takes up to much room, if we can use icons and then just a tool tip when hovered over that would be great"

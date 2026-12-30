@@ -1,6 +1,7 @@
 // FILE: tests/GreatEmailApp.Tests/SpamFilterEngineTests.cs
-// Created: 2026-12-03 | Revised: 2026-12-22 | Rev: 2
+// Created: 2026-12-03 | Revised: 2026-12-30 | Rev: 3
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 3: which folders training learns from (FIX-2026-12-30-001).
 // Rev 2: an account added mid-session (FIX-2026-12-22-002).
 //
 // SpamFilterEngine — trusting recipients and the Sent-folder rescan
@@ -18,7 +19,7 @@ public class SpamFilterEngineTests
     private const string Own = "jreed@fiksdit.com";
     private static readonly Account OwnAccount = Make.Account(Own);
 
-    private sealed record Rig(SpamFilterEngine Engine, MemSpamStore Store, FakeImap Imap);
+    private sealed record Rig(SpamFilterEngine Engine, MemSpamStore Store, FakeImap Imap, string ModelPath);
 
     private static Rig Build(SpamFilterConfig? cfg = null, IEnumerable<Message>? sent = null)
     {
@@ -29,10 +30,10 @@ public class SpamFilterEngineTests
         fake.Handlers["ListMessagesAsync"] = _ => Task.FromResult<Result<List<Message>>>(Result.Ok((sent ?? Array.Empty<Message>()).ToList()));
         fake.Handlers["SetSeenAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
         fake.Handlers["MoveToNamedPathAsync"] = _ => Task.FromResult<Result<string>>(Result.Ok("INBOX.All Spam.TGEA"));
-        var modelPath = Path.Combine(Path.GetTempPath(), $"tgea-test-model-{Guid.NewGuid():N}.json"); // never created: untrained model
+        var modelPath = Path.Combine(Path.GetTempPath(), $"tgea-test-model-{Guid.NewGuid():N}.json"); // only created if a test trains: starts untrained
         var engine = new SpamFilterEngine(store, new SpamFilter(), new MemAccountStore(OwnAccount),
             new MemCredentialStore(), svc, new IdlePoller(), modelPath);
-        return new Rig(engine, store, fake);
+        return new Rig(engine, store, fake, modelPath);
     }
 
     private static Message SentMail(string name, string to, DateTimeOffset at, string cc = "") =>
@@ -152,6 +153,32 @@ public class SpamFilterEngineTests
         await engine.BootstrapTrustedSendersAsync();                                   // next poll reads info@'s Sent
         Assert.False(engine.IsSelfSpoof(Make.Msg("Fiks'd IT", info)));
         Assert.True(engine.IsSelfSpoof(Make.Msg("Digital License Center", info)));     // and now info@ is protected too
+    }
+
+    // ----- Which folders training learns from ----- //
+
+    [Theory]
+    [InlineData("INBOX.All Spam.Needs Reviewed", 0, 0)]        // not judged yet
+    [InlineData("INBOX.All Spam.Not Spam", 0, 0)]              // good mail in a spam-named folder
+    [InlineData("All Spam/needs reviewed", 0, 0)]              // '/' servers, any case
+    [InlineData("INBOX.All Spam.Needs Reviewed.Banks", 0, 0)]  // a folder inside it
+    [InlineData("INBOX.All Spam.TGEA", 1, 0)]                  // still learned as spam
+    [InlineData("INBOX.spam", 1, 0)]
+    [InlineData("INBOX.Clients", 0, 1)]                        // still learned as good
+    public async Task Retrain_LearnsOnlyFromDecidedFolders(string path, int spam, int good)
+    {
+        // FIX-2026-12-30-001: 174 emails waiting for review counted as spam examples.
+        var rig = Build(new SpamFilterConfig { TrustedBootstrapDone = true, TrustedSenders = { "x@y.com" } });
+        var folder = new Folder { Id = "f", Name = path.Split('.', '/')[^1], FullPath = path };
+        rig.Imap.Handlers["ListFoldersAsync"] = _ => Task.FromResult<Result<List<Folder>>>(Result.Ok(new List<Folder> { folder }));
+        rig.Imap.Handlers["ListMessagesAsync"] = _ => Task.FromResult<Result<List<Message>>>(
+            Result.Ok(new List<Message> { Make.Msg("Valor", "news@valor.example") }));
+        try
+        {
+            var status = ((Result<SpamModelStatus>.Ok)await rig.Engine.RetrainAsync()).Value;
+            Assert.Equal((spam, good), (status.SpamExamples, status.GoodExamples));
+        }
+        finally { File.Delete(rig.ModelPath); } // training saves the model
     }
 
     // ----- ApplyAsync ----- //

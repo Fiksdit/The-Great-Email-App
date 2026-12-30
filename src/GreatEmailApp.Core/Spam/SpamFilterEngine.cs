@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-22 | Rev: 12
+// Created: 2026-05-15 | Revised: 2026-12-30 | Rev: 13
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 13: training skips Needs Reviewed and Not Spam folders (FIX-2026-12-30-001).
 // Rev 12: IsSelfSpoof waits for that address's own Sent scan, and an account
 // added mid-session gets scanned (FIX-2026-12-22-002).
 // Rev 11: passes a SpamContext (own addresses, Sent-mail name words, known
@@ -273,6 +274,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     /// contains "spam" or "junk" (the user's All Spam/* filters, the server's
     /// spam folder, TGEA). Good examples: the user's own filed folders (not
     /// Inbox — it holds unfiltered spam — nor Trash/Sent/Drafts/Archive).
+    /// Needs Reviewed and Not Spam teach neither (see IsUndecidedFolder).
     /// Read-only. Runs once (needs every account's password, so on a new PC it
     /// waits for the vault unlock and retries each poll), or on Retrain.
     /// </summary>
@@ -336,6 +338,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     {
         if (string.IsNullOrEmpty(f.FullPath)) return null; // synthetic (Outbox)
         var path = f.FullPath;
+        if (IsUndecidedFolder(path)) return null;
         if (path.Contains("spam", StringComparison.OrdinalIgnoreCase)
             || path.Contains("junk", StringComparison.OrdinalIgnoreCase)
             || f.Special == SpecialFolder.Junk)
@@ -356,6 +359,16 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             return null;
         return false;
     }
+
+    /// <summary>
+    /// FIX-2026-12-30-001: "All Spam/Needs Reviewed" holds mail the owner hasn't
+    /// judged yet, and "All Spam/Not Spam" holds good mail. Their paths contain
+    /// "spam", so any retrain learned them as spam. Folders inside them count too.
+    /// </summary>
+    private static bool IsUndecidedFolder(string path) =>
+        path.Split('.', '/').Any(part =>
+            part.Trim().Equals("Needs Reviewed", StringComparison.OrdinalIgnoreCase)
+            || part.Trim().Equals("Not Spam", StringComparison.OrdinalIgnoreCase));
 
     private static IEnumerable<Folder> Flatten(IEnumerable<Folder> folders)
     {

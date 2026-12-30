@@ -4,6 +4,33 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-30-001 — Retraining would learn Needs Reviewed and Not Spam as spam (KI-5)
+**Area:** Spam / SpamFilterEngine.TrainingKind
+**Status:** ✅ Fixed; covered by unit tests. Not released yet; not run against the real mailboxes
+**Priority:** P3 (would push real mail to spam after a retrain)
+
+**Symptom**
+- None seen. Found by reading the code (KI-5, 2026-12-17), and no longer harmless since 2026-12-21, when 174 emails that might be real were put in All Spam › Needs Reviewed.
+
+**Root cause**
+- TrainingKind calls every folder with "spam" anywhere in its path a spam example. Both folders sit under All Spam.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- Training skips any folder named Needs Reviewed or Not Spam, and folders inside them. They teach neither spam nor good.
+- Mark as spam / Not spam still teach from the email itself, wherever it is.
+- ALNW's spam-model.json was last fully trained 2026-12-18, before Needs Reviewed existed, so it needs no retrain. Other PCs not checked: one trained on or after 2026-12-21 should press Retrain once it has this fix.
+
+**Files changed**
+- src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs (Rev 13)
+- tests/GreatEmailApp.Tests/SpamFilterEngineTests.cs (Rev 3; the 4 cases for these folders fail without the fix)
+
+**Rulebook:** §8 KI-5 closed
+
+---
+
 ## FIX-2026-12-23-001 — Unread filter hid older unread mail; badge counted mail already read
 **Area:** Mail list filters and folder badges / MainViewModel, ImapService.ListFilteredAsync
 **Status:** ✅ Fixed; checked in the running app

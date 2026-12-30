@@ -1,6 +1,6 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 9
-**Updated:** 2026-12-18
+**Version:** 1.0 · Revision 10
+**Updated:** 2026-12-30
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
 **Owner:** James Reed (coolman0804@outlook.com)
@@ -290,7 +290,7 @@ passphrase is unrecoverable — the user re-enters IMAP passwords manually.
 | KI-2 | P2 | Dovecot (InMotion) server `SEARCH FROM` with a full address (e.g. `marketing@mobilesentrix.com`) returns 0 hits. Likely degrades "Search server for more results". | Open — match envelopes client-side, or search the local part / domain only |
 | KI-3 | P3 | Sent mail split: Outlook saves to `INBOX.Sent`, TGEA to `INBOX.Sent Messages`. | ✅ Fixed 2026-12-17 — Sent folder picked by name before `\Sent` special-use; `Sent Messages` merged and removed (FIX-2026-12-17-001) |
 | KI-4 | P3 | `contacts.json` (~300 KB, 963 contacts) rides inside the synced Firestore settings doc (1 MB doc limit). | Watch — move contacts to their own doc before it grows past ~600 KB |
-| KI-5 | P3 | The learning filter treats every folder with "spam" in its path as spam examples (`SpamFilterEngine.TrainingKind`), so `All Spam/Not Spam` would be learned as spam. Found 2026-12-17 by reading the code. | Open, harmless while that folder is empty — treat a folder named "Not Spam" as good mail, or skip it |
+| KI-5 | P3 | The learning filter treats every folder with "spam" in its path as spam examples (`SpamFilterEngine.TrainingKind`), so `All Spam/Not Spam` would be learned as spam. Found 2026-12-17 by reading the code. | ✅ Fixed 2026-12-30 — training skips Not Spam and Needs Reviewed (FIX-2026-12-30-001) |
 | KI-6 | P3 | `INBOX.spam` and `All Spam/*` also hold good mail that other mail programs junked (28 NWIDA, 7 Valor found 2026-12-17). The learning filter trains on it as spam. | Open — those 35 were refiled and the filter retrained; trusted senders are never caught. Consider training only on `All Spam/TGEA` plus the owner's own Mark as spam |
 
 ---
