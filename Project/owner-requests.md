@@ -33,6 +33,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-30 — No Delete on folders like Trash
+> "so certain folders should not have the option to be deleted, like trash, can we remove that option from the right click context menu?"
+
+- **Went to:** roadmap P1-24, done 2026-12-30. Rename is hidden on the same folders.
+
 ### 2026-12-30 — Junk domain rules apply everywhere, Needs Reviewed included
 > "the junk domain extensions should not end up in my needs reviewed as they are junk domain extensions and i don't want to see those emails ever at this point, so unless i remove a domain, that is exactly how it should work!"
 

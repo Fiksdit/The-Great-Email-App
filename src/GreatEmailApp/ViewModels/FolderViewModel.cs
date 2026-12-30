@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/FolderViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-22 | Rev: 7
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 8
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 8: CanRenameOrDelete — hides both menu items on Inbox, Sent, Trash, ... (P1-24).
 // Rev 7: UnreadSubfolders — which subfolders a collapsed badge is counting (FIX-2026-12-22-003).
 // Rev 6: ClearChildren — Empty Trash removes the caret at once (FIX-2026-12-21-005).
 // Rev 5: BadgeCount — a collapsed folder's badge includes unread mail in its
@@ -37,6 +38,10 @@ public partial class FolderViewModel : ObservableObject
         && (Model.Special != SpecialFolder.Junk || (App.Settings?.ShowJunkUnreadBadge ?? false));
     public bool IsNested => Model.IsNested;
     public bool HasChildren => Children.Count > 0;
+
+    /// <summary>False for the folders mail depends on (Inbox, Drafts, Outbox, Sent,
+    /// Archive, Junk, Trash). MainViewModel's rename and delete refuse them too.</summary>
+    public bool CanRenameOrDelete => Model.Special == SpecialFolder.None;
 
     /// <summary>
     /// The sidebar chip: this folder's own unread, plus — while collapsed — the

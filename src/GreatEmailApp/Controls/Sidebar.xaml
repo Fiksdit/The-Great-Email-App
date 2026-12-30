@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/Sidebar.xaml
-     Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 11
+     Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 12
      Changed by: Claude Opus 5.6 on behalf of James Reed
+     Rev 12: no Rename / Delete in the menu of special folders such as Trash (P1-24).
      Rev 11: all-mail views (P1-23): Unread added, counts, and an icon row per account.
      Account/folder tree. Accounts collapse/expand at top level. Folders nest
      recursively via a self-referential DataTemplate (FolderItemTemplate) — each
@@ -71,8 +72,10 @@
                             <MenuItem Header="Run rules on this folder…" Click="RunRulesOnFolder_Click" />
                             <Separator Style="{StaticResource MenuSeparatorStyle}" />
                             <MenuItem Header="New subfolder…" Click="NewSubfolder_Click" />
-                            <MenuItem Header="Rename folder…" Click="RenameFolder_Click" />
-                            <MenuItem Header="Delete folder…" Click="DeleteFolder_Click" />
+                            <MenuItem Header="Rename folder…" Click="RenameFolder_Click"
+                                     Visibility="{Binding CanRenameOrDelete, Converter={StaticResource BoolVis}}" />
+                            <MenuItem Header="Delete folder…" Click="DeleteFolder_Click"
+                                     Visibility="{Binding CanRenameOrDelete, Converter={StaticResource BoolVis}}" />
                             <Separator Style="{StaticResource MenuSeparatorStyle}" />
                             <MenuItem Header="Empty folder…" Click="EmptyFolder_Click" />
                         </ContextMenu>
