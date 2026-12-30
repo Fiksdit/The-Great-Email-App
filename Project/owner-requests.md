@@ -33,6 +33,13 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-30 — No personal email shown, before the app goes to more people
+> "it's not important right now with just my 2 or 3 employees testing the app. But, later, if I want to share the app with more people, I would definitely not want my personal email address shared with everybody. So make sure that's changed before we publish it to more people."
+
+- **Rule:** when he talks about sharing the app beyond the current testers, raise this first. Not before.
+- **Do then:** a company address as Google's support email (roadmap P1-15), and decide what to do about the personal address on this public repo's commits.
+- **Went to:** roadmap P1-15, release-process.md checklist.
+
 ### 2026-12-30 — Google Calendar in the app
 > "we could build a calendar functionality into the app itself, as this is for more than just me, and this is so my workers too can sync their gmail accounts, and perhaps for a future piece I can add items to their calendars or reminders to their calendars [...] let's first see if we can even get Google Calendar in there. And then we can always expand [...] But first, let me start by adding my Gmail."
 

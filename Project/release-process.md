@@ -77,6 +77,7 @@ Settings → About → **Check for updates** → **Download & install**.
 
 ## Checklist before tagging
 
+- [ ] **Sharing with people beyond the current testers?** Stop: Google's sign-in page still shows the owner's personal email. Do roadmap P1-15 first (owner, 2026-12-30).
 - [ ] csproj `<Version>` matches the tag.
 - [ ] `dotnet build -c Release` is clean (publish.ps1 already does this; abort the release if it errors).
 - [ ] `release.ps1` ended with "every .exe / .dll is validly signed", and the zip was made after that (not by re-running `publish.ps1`).
