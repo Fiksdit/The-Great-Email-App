@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/MainWindow.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 5
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 6
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 6: calendar panel (P2-18); FitPanes.
 // Rev 5: F5 runs the full Refresh (was Send/Receive only).
 // Rev 3: Ctrl+A selects every message in the list (P1-12).
 // Rev 4: pane widths restored at start and saved when a splitter drag ends.
@@ -33,7 +34,19 @@ public partial class MainWindow : Window
         // editable control — the search box, compose fields — consumes keys
         // like Delete first; we only act on keys that reach the window unhandled.
         KeyDown += OnKeyDown;
-        ApplySavedPaneWidths();
+        FitPanes();
+
+        var calendar = ((MainViewModel)DataContext).Calendar;
+        calendar.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(CalendarViewModel.IsOpen)) return;
+            FitPanes();
+            if (App.Settings.ShowCalendar == calendar.IsOpen) return;
+            App.Settings.ShowCalendar = calendar.IsOpen;
+            App.PersistSettings();
+        };
+        Activated += (_, _) => calendar.RefreshIfStale();
+        calendar.IsOpen = App.Settings.ShowCalendar;
     }
 
     // --- Pane widths ------------------------------------------------------ //
@@ -41,11 +54,45 @@ public partial class MainWindow : Window
     // AppSettings.SidebarWidth / MailListWidth existed but were never read or
     // written, so the panes reset every launch. The column Min/MaxWidth still
     // clamp whatever is stored.
-    private void ApplySavedPaneWidths()
+    // With the calendar open the saved widths may not all fit. The mail list gives way
+    // first, then the sidebar, then the calendar; the saved widths come back with the room.
+    private double _fitSide, _fitList, _fitCalendar;
+
+    private void FitPanes()
     {
+        const double readingWithCalendar = 180, calendarMin = 200, calendarMax = 420;
         var s = App.Settings;
-        if (s.SidebarWidth > 0) SidebarColumn.Width = new GridLength(s.SidebarWidth);
-        if (s.MailListWidth > 0) MailListColumn.Width = new GridLength(s.MailListWidth);
+        bool open = (DataContext as MainViewModel)?.Calendar.IsOpen == true;
+        double side = Math.Clamp(s.SidebarWidth > 0 ? s.SidebarWidth : 264, SidebarColumn.MinWidth, SidebarColumn.MaxWidth);
+        double list = Math.Clamp(s.MailListWidth > 0 ? s.MailListWidth : 380, MailListColumn.MinWidth, MailListColumn.MaxWidth);
+        double cal = Math.Clamp(s.CalendarWidth, calendarMin, calendarMax);
+
+        if (open && Body.ActualWidth > 0)
+        {
+            double over = side + list + readingWithCalendar + cal + 4 - Body.ActualWidth; // 4: the splitters' lines
+            void Give(ref double width, double min)
+            {
+                var cut = Math.Clamp(over, 0, width - min);
+                width -= cut;
+                over -= cut;
+            }
+            Give(ref list, MailListColumn.MinWidth);
+            Give(ref side, SidebarColumn.MinWidth);
+            Give(ref cal, calendarMin);
+        }
+
+        ReadingColumn.MinWidth = open ? readingWithCalendar : 320;
+        SidebarColumn.Width = new GridLength(_fitSide = Math.Round(side));
+        MailListColumn.Width = new GridLength(_fitList = Math.Round(list));
+        CalendarColumn.MinWidth = open ? calendarMin : 0;
+        CalendarColumn.MaxWidth = open ? calendarMax : 0;
+        CalendarColumn.Width = new GridLength(open ? _fitCalendar = Math.Round(cal) : 0);
+        CalendarSplitter.Visibility = CalendarPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Body_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged && CalendarPane.Visibility == Visibility.Visible) FitPanes();
     }
 
     private void Splitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
@@ -53,9 +100,14 @@ public partial class MainWindow : Window
         var s = App.Settings;
         var side = Math.Round(SidebarColumn.ActualWidth);
         var list = Math.Round(MailListColumn.ActualWidth);
-        if (side == s.SidebarWidth && list == s.MailListWidth) return;
-        s.SidebarWidth = side;
-        s.MailListWidth = list;
+        var calendar = Math.Round(CalendarColumn.ActualWidth);
+        // Save only what the user dragged, not a width FitPanes squeezed.
+        bool sideMoved = side != _fitSide, listMoved = list != _fitList;
+        bool calendarMoved = CalendarPane.Visibility == Visibility.Visible && calendar != _fitCalendar;
+        if (!sideMoved && !listMoved && !calendarMoved) return;
+        if (sideMoved) s.SidebarWidth = _fitSide = side;
+        if (listMoved) s.MailListWidth = _fitList = list;
+        if (calendarMoved) s.CalendarWidth = _fitCalendar = calendar;
         App.PersistSettings();
     }
 

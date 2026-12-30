@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/MailList.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 14
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 15
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 15: Remind me about this… (P2-18).
 // Rev 14: the list's ScrollViewer lives in its template (virtualized rows).
 // Rev 13: multi-select (P1-12): Ctrl/Shift+click; a plain press on a row inside a
 //         selection waits for the release, so dragging moves the whole selection;
@@ -301,5 +302,12 @@ public partial class MailList : UserControl
     {
         if (DataContext is MainViewModel vm && TargetOf(sender) is MessageViewModel m)
             vm.CreateRuleFromMessageCommand.Execute(m);
+    }
+
+    /// <summary>Starts a calendar reminder in the side panel; the user picks when.</summary>
+    private void RemindMe_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && TargetOf(sender) is MessageViewModel m)
+            vm.Calendar.RemindAbout(m.Model.Subject, string.IsNullOrWhiteSpace(m.Model.Sender) ? m.Model.SenderEmail : m.Model.Sender);
     }
 }

@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/Ribbon.xaml
-     Created: 2026-04-29 | Revised: 2026-12-21 | Rev: 4
-     Changed by: Claude Opus 5.5 on behalf of James Reed
+     Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 5
+     Changed by: Claude Opus 5.6 on behalf of James Reed
+     Rev 5: Home › Calendar opens and closes the side panel (P2-18).
      Rev 4: Home › Refresh (new mail, folders, open folder, cloud rules; F5).
      Outlook-style ribbon. Tabs: File · Home · Send/Receive · View · Help. -->
 <UserControl x:Class="GreatEmailApp.Controls.Ribbon"
@@ -253,6 +254,23 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RibbonItemButton}" Command="{Binding ToggleCalendarCommand}"
+                                    ToolTip="Show or hide your Google Calendar" AutomationProperties.Name="Calendar">
+                                <StackPanel>
+                                    <TextBlock Text="{StaticResource IconCalendar}" FontSize="16">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource IconGlyph}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Calendar.IsOpen}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="Calendar" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Button>
                             <Border Style="{StaticResource GroupSep}" />

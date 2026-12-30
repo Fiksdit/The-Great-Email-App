@@ -72,6 +72,9 @@ What the tester will see:
 - While the app's publishing status is **Testing**, Google may end the sign-in after **7 days**;
   the sidebar then shows "Sign in again" under the account and one click fixes it.
 
+**The calendar panel** asks for its own permission the same way, once per PC. The person must be on the same
+test-user list. Google Calendar API is on in **tgea-9a34a** (2026-12-30).
+
 **Gmail fallback without the test-user list:** turn on 2-Step Verification on the Google account,
 create an **app password** (myaccount.google.com → Security → App passwords), and add the account
 the normal way with server `imap.gmail.com` / `smtp.gmail.com` and that app password. There is no

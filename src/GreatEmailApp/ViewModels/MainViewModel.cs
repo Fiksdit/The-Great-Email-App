@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 32
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 33
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 33: Calendar panel (P2-18).
 // Rev 32: any open folder follows new mail, not just the Inbox; a folder or email that
 //         doesn't load is tried again, then says why; an email a rule just moved opens from
 //         its new folder (FIX-2026-12-30-007). Lists leave out mail that a rule or the
@@ -132,6 +133,13 @@ public partial class MainViewModel : ObservableObject
     private MessageViewModel? _markReadPending;
 
     public MainViewModel() : this(App.Imap, App.Credentials, App.Accounts) { }
+
+    /// <summary>The Google Calendar side panel (P2-18).</summary>
+    public CalendarViewModel Calendar { get; } = new(App.Calendar, () => App.Accounts?.LoadAll()
+        .FirstOrDefault(a => a.AuthMethod == Core.Auth.MailAuthMethod.Google)?.EmailAddress);
+
+    [RelayCommand]
+    private void ToggleCalendar() => Calendar.IsOpen = !Calendar.IsOpen;
 
     private bool _draftSubscribed;
 
@@ -2028,6 +2036,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (IsRefreshing) return;
         IsRefreshing = true;
+        if (Calendar.IsOpen) Calendar.RefreshCommand.Execute(null);
         var problems = new List<string>();
         try
         {

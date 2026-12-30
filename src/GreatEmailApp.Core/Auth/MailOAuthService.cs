@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Auth/MailOAuthService.cs
-// Created: 2026-12-04 | Revised: 2026-12-04 | Rev: 1
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-04 | Revised: 2026-12-30 | Rev: 2
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: Google Calendar sign-in, with its own permission (P2-18).
 //
 // "Sign in with Microsoft / Google" for mail accounts (roadmap P3-4).
 // Outlook.com / Hotmail / Microsoft 365 and Gmail no longer take a plain
@@ -37,6 +38,8 @@ public static class MailAuthMethod
     public const string Password  = "";
     public const string Microsoft = "microsoft";
     public const string Google    = "google";
+    /// <summary>The calendar panel's own sign-in (P2-18). Never an account's AuthMethod.</summary>
+    public const string GoogleCalendar = "google-calendar";
 
     public static bool IsOAuth(string? method) => !string.IsNullOrEmpty(method);
 
@@ -47,6 +50,7 @@ public static class MailAuthMethod
     {
         Microsoft => "Microsoft",
         Google    => "Google",
+        GoogleCalendar => "Google Calendar",
         _         => "password",
     };
 
@@ -127,6 +131,11 @@ public sealed class MailOAuthService : IMailTokenSource
                 "https://mail.google.com/ openid email profile",
                 "127.0.0.1",
                 "&access_type=offline&prompt=consent");
+            _providers[MailAuthMethod.GoogleCalendar] = _providers[MailAuthMethod.Google] with
+            {
+                Method = MailAuthMethod.GoogleCalendar,
+                Scopes = "https://www.googleapis.com/auth/calendar.events openid email",
+            };
         }
     }
 
@@ -197,7 +206,7 @@ public sealed class MailOAuthService : IMailTokenSource
             {
                 var desc = query["error_description"];
                 return await FailAsync(error == "access_denied"
-                    ? "Sign-in was cancelled, or the app wasn't given access to your mail."
+                    ? "Sign-in was cancelled, or the app wasn't given access to your " + (method == MailAuthMethod.GoogleCalendar ? "calendar." : "mail.")
                     : $"Sign-in error: {error}{(string.IsNullOrEmpty(desc) ? "" : " — " + desc)}").ConfigureAwait(false);
             }
             if (query["code"] is not { } code) return await FailAsync("The sign-in response had no code.").ConfigureAwait(false);

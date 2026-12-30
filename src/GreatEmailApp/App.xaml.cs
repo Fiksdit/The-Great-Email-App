@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 20
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 21
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 21: Calendar service (P2-18).
 // Rev 20: Theme.Apply(Settings) (palettes/density); SetReadingZoom + ReadingZoomChanged
 // for the email zoom (status-bar slider, Settings › Appearance, Ctrl+wheel).
 
@@ -57,6 +58,9 @@ public partial class App : Application
     public static INewMailPoller MailPoller { get; private set; } = null!;
     public static IMessageCache MessageCache { get; private set; } = null!;
     private static TrayNotifier? _tray;
+    /// <summary>Google Calendar for the side panel (P2-18).</summary>
+    public static Core.Calendar.ICalendarService? Calendar { get; private set; }
+
     private static SingleInstanceGuard? _instanceGuard;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -156,6 +160,7 @@ public partial class App : Application
         Config = AppConfig.Load(Path.Combine(AppContext.BaseDirectory, "appsettings.json"));
 
         MailOAuth = new MailOAuthService(Config);
+        Calendar = new Core.Calendar.GoogleCalendarService(new Core.Calendar.GoogleCalendarSignIn(MailOAuth));
         Imap = new ImapService(MailOAuth);
         Smtp = new SmtpService(MailOAuth);
         Credentials = new WindowsCredentialStore();

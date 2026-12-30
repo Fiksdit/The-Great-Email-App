@@ -346,6 +346,7 @@
                                             <MenuItem Header="Delete" Click="Delete_Click" />
                                             <Separator Style="{StaticResource MenuSeparatorStyle}" />
                                             <MenuItem Header="Create rule…" Click="CreateRule_Click" />
+                                            <MenuItem Header="Remind me about this…" Click="RemindMe_Click" />
                                         </ContextMenu>
                                     </Border.ContextMenu>
                                     <Grid>
