@@ -21,6 +21,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 **Fix**
 - Training skips any folder named Needs Reviewed or Not Spam, and folders inside them. They teach neither spam nor good.
 - Mark as spam / Not spam still teach from the email itself, wherever it is.
+- Training only. The spam-rule sweep (junk domain extensions) still covers Needs Reviewed, on purpose (James, 2026-12-30).
 - ALNW's spam-model.json was last fully trained 2026-12-18, before Needs Reviewed existed, so it needs no retrain. Other PCs not checked: one trained on or after 2026-12-21 should press Retrain once it has this fix.
 
 **Files changed**
