@@ -1,6 +1,6 @@
 // FILE: src/GreatEmailApp.Core/Storage/AppPaths.cs
-// Created: 2026-04-29 | Revised: 2026-12-04 | Rev: 9
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 10
+// Changed by: Claude Opus 5.6 on behalf of James Reed
 
 namespace GreatEmailApp.Core.Storage;
 
@@ -79,6 +79,9 @@ public static class AppPaths
     /// <summary>Last known Flagged / Priority messages per account, so those views
     /// open instantly. Local-only cache, rebuilt from the server in the background.</summary>
     public static string MarkedMailJson => Path.Combine(Root, "marked-mail.json");
+
+    /// <summary>Calendar reminders already shown on this PC, and snoozed ones (P2-18). Local-only.</summary>
+    public static string CalendarAlertsJson => Path.Combine(Root, "calendar-alerts.json");
 
     /// <summary>Ensures the root folder exists. Safe to call repeatedly.</summary>
     public static void EnsureRoot()

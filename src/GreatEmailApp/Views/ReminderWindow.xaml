@@ -1,0 +1,47 @@
+<!-- FILE: src/GreatEmailApp/Views/ReminderWindow.xaml
+     Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 1
+     Changed by: Claude Opus 5.6 on behalf of James Reed
+     Calendar reminder pop-up (P2-18): bottom right, over other programs, and it stays
+     until it's answered. Never takes the keyboard from what the user is typing in. -->
+<Window x:Class="GreatEmailApp.Views.ReminderWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Reminder" Width="360" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False" WindowStartupLocation="Manual"
+        Background="{DynamicResource PaneBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
+    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+        <StackPanel Margin="14,10,14,12">
+            <DockPanel Margin="0,0,-6,4">
+                <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Click="Close_Click"
+                        ToolTip="Close. Unfinished reminders stay in the calendar panel." AutomationProperties.Name="Close">
+                    <TextBlock Text="{StaticResource IconClose}" Style="{StaticResource IconGlyph}" FontSize="10" />
+                </Button>
+                <TextBlock Text="{StaticResource IconCalendar}" Style="{StaticResource IconGlyph}" FontSize="14"
+                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBlock Text="Reminder" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,8" Visibility="Collapsed"
+                       Foreground="{DynamicResource AmberBrush}" />
+            <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="List" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,2,0,10">
+                                <TextBlock Text="{Binding Title}" FontSize="15" TextWrapping="Wrap" MaxHeight="80" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding When}" Style="{StaticResource TextTertiary}" Margin="0,2,0,8" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource AccentButton}" Content="Done" Click="Done_Click" Tag="{Binding}"
+                                            AutomationProperties.Name="{Binding Title, StringFormat='Done: {0}'}" />
+                                    <Button Style="{StaticResource SubtleButton}" Content="Again in 10 minutes" Click="Snooze_Click" Tag="{Binding}"
+                                            Margin="8,0,0,0" AutomationProperties.Name="{Binding Title, StringFormat='Again in 10 minutes: {0}'}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <Button Style="{StaticResource SubtleButton}" Content="Open calendar" Click="Open_Click" HorizontalAlignment="Left" Margin="-8,0,0,0" />
+        </StackPanel>
+    </Border>
+</Window>

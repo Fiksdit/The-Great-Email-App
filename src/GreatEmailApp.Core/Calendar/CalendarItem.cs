@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Calendar/CalendarItem.cs
-// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 1
+// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 2
 // Changed by: Claude Opus 5.6 on behalf of James Reed
 // One calendar entry, and what the side panel needs from a calendar (roadmap P2-18).
 
@@ -21,6 +21,9 @@ public interface ICalendarService
 {
     /// <summary>True when this PC holds a calendar sign-in.</summary>
     bool IsConnected { get; }
+
+    /// <summary>Connected, disconnected, or an item changed through this app. Any thread.</summary>
+    event EventHandler? Changed;
 
     /// <summary>Browser sign-in. Returns the address signed in with.</summary>
     Task<Result<string>> ConnectAsync(string? loginHint, CancellationToken ct = default);

@@ -3,7 +3,7 @@
 // Changed by: Claude Opus 5.6 on behalf of James Reed
 // Rev 4: MarkReadDelaySeconds defaults to 0 (mark read immediately).
 // Rev 5: Palette (Settings › Appearance colour palette); Accent may be "windows".
-// Rev 6: ShowCalendar / CalendarWidth, per PC (P2-18).
+// Rev 6: ShowCalendar / CalendarWidth / CalendarPopups, per PC (P2-18).
 
 namespace GreatEmailApp.Core.Models;
 
@@ -44,6 +44,7 @@ public sealed class AppSettings
     // Calendar panel (P2-18). PER-PC: its Google sign-in is per PC too.
     public bool ShowCalendar { get; set; } = false;
     public double CalendarWidth { get; set; } = 270;
+    public bool CalendarPopups { get; set; } = true;
 
     public int Zoom { get; set; } = 100;
 
@@ -123,7 +124,7 @@ public sealed class AppSettings
         // Explicitly NOT copied (per-PC):
         //   SyncEnabled     — sign-in state of THIS machine
         //   SignedInEmail   — Firebase identity of THIS machine
-        //   ShowCalendar, CalendarWidth — the calendar is connected per PC
+        //   ShowCalendar, CalendarWidth, CalendarPopups — the calendar is connected per PC
         // If a new property must be per-PC, leave it out here AND add a
         // one-line comment naming the reason.
     }

@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp.Core/Calendar/GoogleCalendarService.cs
-// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 1
+// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 2
 // Changed by: Claude Opus 5.6 on behalf of James Reed
 // Google Calendar over its REST API (roadmap P2-18). No Google.Apis package
 // (rulebook: no new NuGet). Works on the signed-in person's main calendar only.
@@ -69,8 +69,20 @@ public sealed class GoogleCalendarService : ICalendarService
     }
 
     public bool IsConnected => _signIn.HasSignIn;
-    public Task<Result<string>> ConnectAsync(string? loginHint, CancellationToken ct = default) => _signIn.SignInAsync(loginHint, ct);
-    public void Disconnect() => _signIn.Forget();
+    public event EventHandler? Changed;
+
+    public async Task<Result<string>> ConnectAsync(string? loginHint, CancellationToken ct = default)
+    {
+        var r = await _signIn.SignInAsync(loginHint, ct).ConfigureAwait(false);
+        if (r.IsOk) Changed?.Invoke(this, EventArgs.Empty);
+        return r;
+    }
+
+    public void Disconnect()
+    {
+        _signIn.Forget();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     public async Task<Result<CalendarPage>> ListAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default)
     {
@@ -195,7 +207,9 @@ public sealed class GoogleCalendarService : ICalendarService
     private async Task<Result<bool>> DoAsync(HttpMethod method, string url, JsonObject body, CancellationToken ct)
     {
         var r = await SendAsync(method, url, body, ct).ConfigureAwait(false);
-        return r.IsOk ? Result.Ok(true) : Result.Fail<bool>(r.AsError!);
+        if (!r.IsOk) return Result.Fail<bool>(r.AsError!);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return Result.Ok(true);
     }
 
     private async Task<Result<JsonNode>> SendAsync(HttpMethod method, string url, JsonObject? body, CancellationToken ct)

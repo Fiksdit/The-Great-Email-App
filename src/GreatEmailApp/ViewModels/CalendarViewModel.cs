@@ -1,5 +1,5 @@
 // FILE: src/GreatEmailApp/ViewModels/CalendarViewModel.cs
-// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 1
+// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 2
 // Changed by: Claude Opus 5.6 on behalf of James Reed
 // The calendar side panel (P2-18): unfinished reminders, today and the next 7 days,
 // with adding, moving and finishing. Google Calendar holds everything; nothing is
@@ -67,6 +67,12 @@ public sealed partial class CalendarViewModel : ObservableObject
         _calendar = calendar;
         _loginHint = loginHint;
         IsConnected = calendar?.IsConnected == true;
+        // Ticked off in a reminder pop-up: show it here too. Our own changes reload themselves.
+        if (calendar is not null)
+        {
+            var ui = Dispatcher.CurrentDispatcher;
+            calendar.Changed += (_, _) => ui.BeginInvoke(new Action(() => { if (IsOpen && !IsBusy && IsConnected) _ = RefreshAsync(); }));
+        }
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _timer.Tick += (_, _) => _ = RefreshAsync();
         for (var t = TimeSpan.FromHours(6); t < TimeSpan.FromHours(22); t += TimeSpan.FromMinutes(30))

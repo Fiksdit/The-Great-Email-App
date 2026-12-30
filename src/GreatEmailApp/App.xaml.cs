@@ -1,7 +1,7 @@
 // FILE: src/GreatEmailApp/App.xaml.cs
 // Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 21
 // Changed by: Claude Opus 5.6 on behalf of James Reed
-// Rev 21: Calendar service (P2-18).
+// Rev 21: Calendar service and reminder pop-ups (P2-18).
 // Rev 20: Theme.Apply(Settings) (palettes/density); SetReadingZoom + ReadingZoomChanged
 // for the email zoom (status-bar slider, Settings › Appearance, Ctrl+wheel).
 
@@ -58,6 +58,7 @@ public partial class App : Application
     public static INewMailPoller MailPoller { get; private set; } = null!;
     public static IMessageCache MessageCache { get; private set; } = null!;
     private static TrayNotifier? _tray;
+    private static CalendarPopups? _calendarPopups;
     /// <summary>Google Calendar for the side panel (P2-18).</summary>
     public static Core.Calendar.ICalendarService? Calendar { get; private set; }
 
@@ -205,6 +206,8 @@ public partial class App : Application
         };
         _tray = new TrayNotifier(MailPoller);
         MailPoller.Start();
+        _calendarPopups = new CalendarPopups(Calendar, Core.Storage.AppPaths.CalendarAlertsJson);
+        _calendarPopups.Start();
 
         // Rules engine: subscribes to MessagesPolled so every poll cycle that
         // pulls fresh inbox state runs enabled rules against the new mail.

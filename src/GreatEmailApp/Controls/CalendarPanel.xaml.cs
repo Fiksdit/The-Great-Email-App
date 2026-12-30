@@ -1,7 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/CalendarPanel.xaml.cs
 // Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 2
 // Changed by: Claude Opus 5.6 on behalf of James Reed
-// Rev 2: the day list opens with Today in view (FIX-2026-12-30-011).
+// Rev 2: the day list opens with Today in view (FIX-2026-12-30-011); pop-ups on/off.
 
 using System;
 using System.Diagnostics;
@@ -93,6 +93,9 @@ public partial class CalendarPanel : UserControl
         if (Vm is not { } vm) return;
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Top };
         Add(menu, "Open Google Calendar", () => Open("https://calendar.google.com/"));
+        var popups = new MenuItem { Header = "Show reminder pop-ups", IsCheckable = true, IsChecked = App.Settings.CalendarPopups };
+        popups.Click += (_, _) => { App.Settings.CalendarPopups = popups.IsChecked; App.PersistSettings(); };
+        menu.Items.Add(popups);
         menu.Items.Add(Line());
         Add(menu, "Disconnect from this PC", () => vm.DisconnectCommand.Execute(null));
         menu.IsOpen = true;

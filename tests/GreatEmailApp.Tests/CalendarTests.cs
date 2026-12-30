@@ -1,5 +1,5 @@
 // FILE: tests/GreatEmailApp.Tests/CalendarTests.cs
-// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 1
+// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 2
 // Changed by: Claude Opus 5.6 on behalf of James Reed
 //
 // Google Calendar panel (P2-18): what's listed where, and exactly what is sent to Google.
@@ -195,5 +195,115 @@ public class CalendarTests
         g.Answer = _ => (code, body);
         Assert.False((await svc.ListAsync(DateTimeOffset.Now, DateTimeOffset.Now)).IsOk);
         Assert.Equal(stillConnected, svc.IsConnected);
+    }
+
+    // ----- Pop-ups ----- //
+
+    private sealed class FakeCalendar : ICalendarService
+    {
+        public List<CalendarItem> Items = new();
+        public bool IsConnected { get; set; } = true;
+        public bool Fails, Revoked;
+        public int Loads;
+        public event EventHandler? Changed;
+        public void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+        public Task<Result<string>> ConnectAsync(string? h, CancellationToken ct = default) => throw new NotSupportedException();
+        public void Disconnect() { IsConnected = false; RaiseChanged(); }
+        public Task<Result<CalendarPage>> ListAsync(DateTimeOffset f, DateTimeOffset t, CancellationToken ct = default)
+        {
+            Loads++;
+            if (Revoked) IsConnected = false;
+            return Task.FromResult<Result<CalendarPage>>(Fails || Revoked ? Result.Fail<CalendarPage>("no") : Result.Ok(new CalendarPage("me", Items.ToList())));
+        }
+        public Task<Result<bool>> AddAsync(string a, DateTimeOffset b, bool c, string? d, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<Result<bool>> MoveAsync(CalendarItem a, DateTimeOffset b, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<Result<bool>> SetDoneAsync(CalendarItem a, bool b, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    private static readonly DateTimeOffset At = CalendarAgenda.Local(Now);
+    private static string TempState() => Path.Combine(Path.GetTempPath(), "tgea-" + Guid.NewGuid().ToString("N") + ".json");
+    private static async Task<string> Due(CalendarAlerts a, DateTimeOffset now) => string.Join(",", (await a.CheckAsync(now)).Due.Select(i => i.Id));
+
+    [Fact]
+    public async Task PopUp_ComesOnceWhenDue_EvenAfterARestart_AndAgainIfMovedOrSnoozed()
+    {
+        var file = TempState();
+        try
+        {
+            var cal = new FakeCalendar { Items = { Item("r", Now.AddMinutes(1)) } };
+            var a = new CalendarAlerts(cal, file);
+            Assert.Equal("", await Due(a, At));
+            Assert.Equal("r", await Due(a, At.AddMinutes(1)));
+            Assert.Equal("", await Due(a, At.AddMinutes(1.2)));
+            Assert.Equal("", await Due(new CalendarAlerts(cal, file), At.AddMinutes(5)));
+
+            a.Snooze(cal.Items[0], At.AddMinutes(11));
+            Assert.Equal("", await Due(a, At.AddMinutes(10)));
+            Assert.Equal("r", await Due(new CalendarAlerts(cal, file), At.AddMinutes(11))); // a snooze survives a restart
+
+            cal.Items[0] = Item("r", Now.AddMinutes(30));
+            Assert.Equal("", await Due(a, At.AddMinutes(29)));
+            Assert.Equal("r", await Due(a, At.AddMinutes(30)));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task PopUp_OnlyForUnfinishedTimedRemindersOfTheLastDay()
+    {
+        var file = TempState();
+        try
+        {
+            var cal = new FakeCalendar { Items =
+            {
+                Item("late", Now.AddHours(-20)), Item("tooOld", Now.AddHours(-25)), Item("done", Now.AddHours(-1), done: true),
+                Item("meeting", Now.AddMinutes(-1), reminder: false), Item("allday", Now.Date, allDay: true), Item("soon", Now.AddMinutes(1)),
+            } };
+            Assert.Equal("late", await Due(new CalendarAlerts(cal, file), At));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task PopUp_ChecksGoogleFirst_ButAnOutageDoesNotLoseIt()
+    {
+        var file = TempState();
+        try
+        {
+            var cal = new FakeCalendar { Items = { Item("a", Now.AddSeconds(20)), Item("b", Now.AddSeconds(60)) } };
+            var a = new CalendarAlerts(cal, file);
+            await a.CheckAsync(At);
+            await a.CheckAsync(At.AddSeconds(10));
+            Assert.Equal(1, cal.Loads); // not every tick
+            var shown = cal.Items[0];
+            cal.Items[0] = shown with { Done = true }; // ticked off on the phone
+            Assert.Equal("", await Due(a, At.AddSeconds(20)));
+            Assert.True(a.IsSettled(shown));
+            cal.Fails = true;
+            Assert.Equal("b", await Due(a, At.AddSeconds(60)));
+
+            cal.Fails = false;
+            cal.Items.Add(Item("new", Now.AddSeconds(70)));
+            cal.RaiseChanged(); // added in the app a moment ago
+            Assert.Equal("new", await Due(a, At.AddSeconds(70)));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task PopUp_SaysOnceWhenGoogleDropsTheSignIn_NotWhenTheUserDisconnects()
+    {
+        var cal = new FakeCalendar();
+        var a = new CalendarAlerts(cal, TempState());
+        Assert.False((await a.CheckAsync(At)).LostConnection);
+        cal.Revoked = true;
+        Assert.True((await a.CheckAsync(At.AddMinutes(3))).LostConnection);
+        Assert.False((await a.CheckAsync(At.AddMinutes(6))).LostConnection);
+
+        var cal2 = new FakeCalendar();
+        var b = new CalendarAlerts(cal2, TempState());
+        await b.CheckAsync(At);
+        cal2.Disconnect();
+        Assert.False((await b.CheckAsync(At.AddMinutes(1))).LostConnection);
     }
 }

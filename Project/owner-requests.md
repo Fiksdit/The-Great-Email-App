@@ -45,6 +45,7 @@ Add a line when James states a new preference; change one only when James change
 
 - **Order:** 1) James adds his Gmail. 2) Prove the app can read and add Google Calendar events. 3) Expand; workers' calendars later.
 - **Chose (2026-12-30):** "Side panel / Today and the next 7 days beside your mail, plus adding, moving and finishing items".
+- **Also (2026-12-30):** the 4:00 test alert never showed, so "Yes, add pop-ups" from the app itself on the PC.
 - **Went to:** roadmap P2-18.
 
 ### 2026-12-30 — Hide spam too, then release v0.19.2
