@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Controls/CalendarPanel.xaml.cs
-// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 1
+// Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 2
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: the day list opens with Today in view (FIX-2026-12-30-011).
 
 using System;
 using System.Diagnostics;
@@ -36,6 +37,16 @@ public partial class CalendarPanel : UserControl
     }));
 
     private void Close_Click(object sender, RoutedEventArgs e) { if (Vm is { } vm) vm.IsOpen = false; }
+
+    // WPF opens a list scrolled so the selected day (Tomorrow) is first, which hid Today.
+    // Start at the top instead, then scroll only as far as the selected day needs.
+    private void Day_Opened(object? sender, EventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+    {
+        if (sender is not ComboBox { IsDropDownOpen: true } days) return;
+        (days.ItemContainerGenerator.ContainerFromIndex(0) as FrameworkElement)?.BringIntoView();
+        days.UpdateLayout();
+        (days.ItemContainerGenerator.ContainerFromIndex(days.SelectedIndex) as FrameworkElement)?.BringIntoView();
+    }));
 
     private void TitleBox_KeyDown(object sender, KeyEventArgs e)
     {

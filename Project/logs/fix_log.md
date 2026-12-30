@@ -4,6 +4,27 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-30-011 — "Today" hidden above the calendar panel's day list
+**Area:** Calendar panel / CalendarPanel
+**Status:** ✅ Fixed 2026-12-30, not released; checked in the real window (the same check fails on the old code)
+**Priority:** P3
+
+**Root cause**
+- WPF opens a drop-down scrolled so the selected item is first. The day starts on Tomorrow, so Today was just above the visible part. The owner nearly missed it.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- When the day list opens, it goes to the top, then scrolls only as far as the selected day needs. The day still starts on Tomorrow.
+
+**Files changed**
+- src/GreatEmailApp/Controls/CalendarPanel.xaml, CalendarPanel.xaml.cs (Rev 2)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-30-010 — Spam showed in the Inbox until the filter moved it
 **Area:** Spam filter / SpamFilterEngine, InboxHold
 **Status:** ✅ Fixed 2026-12-30, v0.19.2; unit tests, and the real list code with a made-up mailbox; not run on the real one

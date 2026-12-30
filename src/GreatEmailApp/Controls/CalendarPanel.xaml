@@ -1,5 +1,5 @@
 <!-- FILE: src/GreatEmailApp/Controls/CalendarPanel.xaml
-     Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 1
+     Created: 2026-12-30 | Revised: 2026-12-30 | Rev: 2
      Changed by: Claude Opus 5.6 on behalf of James Reed
      Google Calendar beside the mail (P2-18). DataContext: CalendarViewModel. -->
 <UserControl x:Class="GreatEmailApp.Controls.CalendarPanel"
@@ -129,7 +129,7 @@
                         <ColumnDefinition Width="6" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <ComboBox ItemsSource="{Binding DayChoices}" SelectedItem="{Binding NewDay}" AutomationProperties.Name="Day" />
+                    <ComboBox ItemsSource="{Binding DayChoices}" SelectedItem="{Binding NewDay}" DropDownOpened="Day_Opened" AutomationProperties.Name="Day" />
                     <ComboBox Grid.Column="2" IsEditable="True" ItemsSource="{Binding Times}"
                               Text="{Binding NewTime, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Time" />
                 </Grid>
