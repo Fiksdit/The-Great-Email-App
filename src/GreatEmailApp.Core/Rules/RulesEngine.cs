@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-30 | Rev: 13
+// Created: 2026-05-01 | Revised: 2026-12-30 | Rev: 14
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 14: ReadyToShow keeps mail a rule will file out of the Inbox list (FIX-2026-12-30-008).
 // Rev 13: ApplyAsync reports MovedIds (FIX-2026-12-30-003).
 // Rev 12: public Matches(rule, message) for the quick-rule pop-up (P2-1i).
 // Rev 10: every rule action and spam sweep written to ActivityLog.
@@ -19,6 +20,7 @@
 // (P2-1e), and every 30 min per account the Spam-category rules sweep the
 // spam folders (P2-1d).
 
+using System.Collections.Concurrent;
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Notifications;
 using GreatEmailApp.Core.Services;
@@ -93,6 +95,7 @@ public sealed class RulesEngine : IRulesEngine
             if (r is Result<RuleApplyResult>.Ok ok) handled = ok.Value.HandledIds;
         }
         catch { /* best-effort; the next poll will try again */ }
+        MarkProcessed(ev);
 
         // P2-1e: the spam filter runs after rules, on what no rule claimed.
         var rest = handled.Count == 0 ? ev.Messages
@@ -106,6 +109,69 @@ public sealed class RulesEngine : IRulesEngine
             try { await SweepSpamFoldersAsync(ev.Account); }
             catch (Exception ex) { Console.Error.WriteLine($"[RulesEngine.SpamSweep] {ex.Message}"); }
         }
+    }
+
+    // --------------------------------------------------------------------- //
+    // What a mail list may show (FIX-2026-12-30-008)
+    // --------------------------------------------------------------------- //
+
+    /// <summary>Longest a message is held back when the rules don't get to it (server down).</summary>
+    internal static readonly TimeSpan HoldLimit = TimeSpan.FromMinutes(2);
+
+    // Highest Inbox uid the rules have run on, per account. Uids only go up.
+    private readonly ConcurrentDictionary<string, uint> _processed = new();
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _heldSince = new();
+    private readonly ConcurrentDictionary<string, byte> _moved = new();
+
+    private static string KeyOf(string accountId, string folderPath, string id) =>
+        $"{accountId}|{folderPath.ToUpperInvariant()}|{id}";
+
+    private void MarkProcessed(MessagesPolledEvent ev)
+    {
+        if (!IsInbox(ev.FolderPath)) return;
+        foreach (var m in ev.Messages) _heldSince.TryRemove(KeyOf(ev.Account.Id, ev.FolderPath, m.Id), out _);
+        var top = ev.Messages.Select(m => uint.TryParse(m.Id, out var u) ? u : 0u).DefaultIfEmpty(0u).Max();
+        _processed.AddOrUpdate(ev.Account.Id, top, (_, was) => Math.Max(was, top));
+    }
+
+    private static bool IsInbox(string path) => string.Equals(path, "INBOX", StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc/>
+    public List<Message> ReadyToShow(IEnumerable<Message> messages)
+    {
+        List<MailRule>? rules = null;
+        var show = new List<Message>();
+        foreach (var m in messages)
+        {
+            var key = KeyOf(m.AccountId, m.FolderId, m.Id);
+            if (_moved.ContainsKey(key)) continue;
+            if (IsInbox(m.FolderId) && uint.TryParse(m.Id, out var uid)
+                && !(_processed.TryGetValue(m.AccountId, out var done) && uid <= done)
+                && RemovedBy(rules ??= _rules.LoadAll().ToList(), m) is not null
+                && Now() - _heldSince.GetOrAdd(key, _ => Now()) < HoldLimit) continue;
+            show.Add(m);
+        }
+        return show;
+    }
+
+    /// <inheritdoc/>
+    public string? FilesInto(Message message) =>
+        RemovedBy(_rules.LoadAll(), message) is { Type: RuleAction.MoveToFolder } a ? a.Value?.Trim() : null;
+
+    /// <summary>The action that takes this message out of its folder, walking the rules as ApplyAsync does.</summary>
+    private static RuleActionItem? RemovedBy(IEnumerable<MailRule> rules, Message m)
+    {
+        foreach (var rule in rules)
+        {
+            if (!rule.IsEnabled || (!string.IsNullOrEmpty(rule.AccountId) && rule.AccountId != m.AccountId)) continue;
+            if (!Evaluate(rule, m)) continue;
+            var away = rule.Actions.FirstOrDefault(a => a.Type == RuleAction.Delete
+                || (a.Type == RuleAction.MoveToFolder && !string.IsNullOrWhiteSpace(a.Value)
+                    && !string.Equals(a.Value.Trim(), m.FolderId, StringComparison.OrdinalIgnoreCase)));
+            if (away is not null) return away;
+            if (rule.StopOnMatch) return null;
+        }
+        return null;
     }
 
     // --------------------------------------------------------------------- //
@@ -270,7 +336,11 @@ public sealed class RulesEngine : IRulesEngine
                     if (ran is Result<bool>.Ok) actionsRun++;
                     if (ran is Result<bool>.Ok && action.Type == RuleAction.MoveToFolder && !string.IsNullOrWhiteSpace(action.Value))
                         movedTo.Add(action.Value.Trim());
-                    if (ran is Result<bool>.Ok && action.Type is (RuleAction.MoveToFolder or RuleAction.Delete)) movedIds.Add(msg.Id);
+                    if (ran is Result<bool>.Ok && action.Type is (RuleAction.MoveToFolder or RuleAction.Delete))
+                    {
+                        movedIds.Add(msg.Id);
+                        _moved.TryAdd(KeyOf(account.Id, folderPath, msg.Id), 0);
+                    }
                     // Only new arrivals or a manual run — the per-poll re-scan of
                     // recent inbox mail would otherwise re-fire this every cycle.
                     if (ran is Result<bool>.Ok && action.Type == RuleAction.Flag

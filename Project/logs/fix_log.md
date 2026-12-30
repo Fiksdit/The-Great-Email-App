@@ -4,6 +4,94 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-30-009 — Full-screen window couldn't be dragged to another monitor
+**Area:** Title bar / TitleBar.xaml.cs
+**Status:** ✅ Fixed, not released; checked with the real window that it restores under the pointer; the mouse drag itself still needs a try by hand
+**Priority:** P3
+
+**Root cause**
+- The window has no system title bar, and Windows won't move a maximized window through DragMove, so nothing happened.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- Once the pointer really moves (a click doesn't count), the window goes back to its normal size with the same spot of the title bar under the pointer, then moves. The maximize icon now follows the window state however it changes.
+
+**Files changed**
+- src/GreatEmailApp/Controls/TitleBar.xaml.cs (Rev 9)
+
+**Rulebook:** none
+
+---
+
+## FIX-2026-12-30-008 — Mail a rule files away showed in the Inbox first
+**Area:** Rules / RulesEngine, MainViewModel
+**Status:** ✅ Fixed, not released; unit tests, and the real list code with a made-up mailbox; not run on the real one
+**Priority:** P2
+
+**Root cause**
+- The list reloaded on the poll itself, at the same moment as the rules started moving mail, so it often still held the email. Opening the Inbox between polls showed it too.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- The list reloads after the rules have run (PollProcessed). RulesEngine.ReadyToShow leaves out Inbox mail that a rule will move or delete, until the rules have run on it, and mail already moved. Safety: a failed move shows the email, and nothing is held for more than 2 minutes.
+- Owner's rule (2026-12-30): mail must not show in the Inbox until the rules have checked it and it's staying.
+- Not covered: the spam filter runs after the rules, so mail it moves can still show briefly.
+
+**Files changed**
+- src/GreatEmailApp.Core/Rules/RulesEngine.cs (Rev 14), IRulesEngine.cs (Rev 8), ViewModels/MainViewModel.cs (Rev 32), tests RulesThenSpamTests.cs (Rev 4)
+
+**Rulebook:** none
+
+---
+
+## FIX-2026-12-30-007 — New MobileSentrix mail missing from its open folder; failures were silent
+**Area:** MainViewModel / folder and email loading
+**Status:** ✅ Fixed, not released; unit tests, and the real list code with a made-up mailbox. The server and ImapService listed the real folder correctly in a read-only check
+**Priority:** P2
+
+**Root cause**
+- Only the Inbox reloaded after new mail. Any other open folder stayed as it was when a rule filed mail into it.
+- A folder or email that failed to load said nothing useful, and F5 still reported "up to date".
+- NOT PROVEN: why the owner's F5 didn't help. The log shows F5 at 12:20:26, 21 s before the next code was sent, and no successful load of that folder after 12:18. A failed load left no trace, so the log can't say more. Failures are now logged as OPEN.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- Any open folder reloads after each poll. Folder and email loads get a second try (MailRetry, 15 s) and then say what went wrong, in the reading pane for an email. F5 reports a folder that didn't load. An email that a rule has just moved opens from its new folder.
+
+**Files changed**
+- src/GreatEmailApp.Core/Services/MailRetry.cs (new), ViewModels/MainViewModel.cs (Rev 32), MessageViewModel.cs (Rev 6), tests MailRetryTests.cs (new)
+
+**Rulebook:** none
+
+---
+
+## FIX-2026-12-30-006 — Emails stayed blank after one with a picture that never loaded
+**Area:** Reading pane / MessageBodyView
+**Status:** ✅ Fixed, not released; reproduced with a picture server that never answers: later emails stayed blank, also after clicking off and back. Now each shows in under 0.2 s
+**Priority:** P1
+
+**Root cause**
+- The view queues a new email until the page before it has finished loading (FIX-2026-05-13-003), and a page only finishes when its last picture arrives. With remote images on, one dead picture blocked every later email. The owner's MobileSentrix email was saved complete on the PC at the time; this is the one cause found that matches it, but the original moment can't be replayed.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- A new email stops the page still loading, which raises NavigationCompleted and loads the new one. The queue stays, so the older race isn't back.
+
+**Files changed**
+- src/GreatEmailApp/Controls/MessageBodyView.xaml.cs (Rev 7)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-30-005 — Create rule applied to 0 emails (KI-9)
 **Area:** Rules / QuickRule.Apply, MainViewModel.AcceptFilingOffer
 **Status:** ✅ Fixed in v0.19.1; covered by a unit test that fails with the old lookup

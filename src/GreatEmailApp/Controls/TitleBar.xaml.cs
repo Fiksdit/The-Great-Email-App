@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/Controls/TitleBar.xaml.cs
-// Created: 2026-04-29 | Revised: 2026-12-18 | Rev: 8
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 9
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 9: dragging the title bar of a full-screen window restores it under the pointer
+//        and moves it, as other apps do (FIX-2026-12-30-009).
 // Rev 8: a failed search says so (it showed "No matches."); "Search the server"
 //        row runs the mail list's server search for the same words.
 
@@ -23,6 +25,10 @@ public partial class TitleBar : UserControl
     {
         InitializeComponent();
         MouseLeftButtonDown += OnDragArea;
+        MouseMove += OnDragMaximized;
+        MouseLeftButtonUp += (_, _) => EndMaximizedDrag();
+        LostMouseCapture += (_, _) => _maximizedDragStart = null;
+        Loaded += (_, _) => WatchWindowState();
         Loaded += OnLoadedSignInHint;
     }
 
@@ -279,7 +285,68 @@ public partial class TitleBar : UserControl
             return;
         }
 
+        if (w.WindowState == WindowState.Maximized)
+        {
+            // Windows won't move a full-screen window. Wait for a real drag (a click or
+            // the first half of a double-click must not restore it).
+            _maximizedDragStart = e.GetPosition(w);
+            CaptureMouse();
+            return;
+        }
         try { w.DragMove(); } catch { /* DragMove throws if not the left button */ }
+    }
+
+    private Point? _maximizedDragStart;
+
+    private void EndMaximizedDrag()
+    {
+        _maximizedDragStart = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+    }
+
+    private void OnDragMaximized(object sender, MouseEventArgs e)
+    {
+        if (_maximizedDragStart is not { } start || Window.GetWindow(this) is not { } w) return;
+        if (e.LeftButton != MouseButtonState.Pressed) { EndMaximizedDrag(); return; }
+        var at = e.GetPosition(w);
+        if (Math.Abs(at.X - start.X) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(at.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+
+        EndMaximizedDrag();
+        RestoreUnder(w, at);
+        try { w.DragMove(); } catch { /* the button was let go meanwhile */ }
+    }
+
+    /// <summary>Un-maximize with the same part of the title bar still under the pointer
+    /// (<paramref name="at"/>, in window coordinates).</summary>
+    internal static void RestoreUnder(Window w, Point at)
+    {
+        var screen = w.PointToScreen(at);
+        if (PresentationSource.FromVisual(w)?.CompositionTarget is { } target)
+            screen = target.TransformFromDevice.Transform(screen);
+        double left = screen.X - w.RestoreBounds.Width * (at.X / w.ActualWidth);
+        double top = screen.Y - at.Y;
+        w.WindowState = WindowState.Normal;
+        w.Left = left;
+        w.Top = top;
+    }
+
+    private Window? _watched;
+
+    /// <summary>Keep the maximize / restore icon right however the window changed.</summary>
+    private void WatchWindowState()
+    {
+        if (_watched is not null || Window.GetWindow(this) is not { } w) return;
+        _watched = w;
+        w.StateChanged += (_, _) => UpdateMaxGlyph(w);
+        UpdateMaxGlyph(w);
+    }
+
+    private void UpdateMaxGlyph(Window w)
+    {
+        var maxKey = w.WindowState == WindowState.Maximized ? "IconRestore" : "IconMax";
+        if (Application.Current.Resources[maxKey] is string glyph)
+            MaxGlyph.Text = glyph;
     }
 
     private void Min_Click(object sender, RoutedEventArgs e)
@@ -294,11 +361,6 @@ public partial class TitleBar : UserControl
         if (w is null) return;
         w.WindowState = w.WindowState == WindowState.Maximized
             ? WindowState.Normal : WindowState.Maximized;
-        // Update glyph
-        if (Resources["FontIcons"] is null) { /* nothing */ }
-        var maxKey = w.WindowState == WindowState.Maximized ? "IconRestore" : "IconMax";
-        if (Application.Current.Resources[maxKey] is string glyph)
-            MaxGlyph.Text = glyph;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

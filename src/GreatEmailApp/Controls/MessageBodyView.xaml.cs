@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/Controls/MessageBodyView.xaml.cs
-// Created: 2026-04-30 | Revised: 2026-12-18 | Rev: 6
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-30 | Rev: 7
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 7: a new email stops the one still loading instead of waiting for it, so a picture
+// that never arrives can't leave every later email blank (FIX-2026-12-30-006). BodyNotice.
 // Rev 6: email zoom follows AppSettings.Zoom; Ctrl+wheel zoom is saved back to it.
 // Rev 5: dark theme rewrites the email's own colours (EmailDarkMode) so inline
 // dark text is readable; light theme shows email on white; re-render on theme change.
@@ -186,7 +188,8 @@ public partial class MessageBodyView : UserControl
         // logic obvious; WebView2.NavigateToString coalesces in practice.
         if (e.PropertyName is nameof(MessageViewModel.BodyHtml)
                             or nameof(MessageViewModel.BodyPlain)
-                            or nameof(MessageViewModel.BodyDisplay))
+                            or nameof(MessageViewModel.BodyDisplay)
+                            or nameof(MessageViewModel.BodyNotice))
         {
             Render();
         }
@@ -204,7 +207,8 @@ public partial class MessageBodyView : UserControl
         var preferHtml = App.Settings.ShowHtml && !string.IsNullOrEmpty(msg.BodyHtml);
         var html = preferHtml
             ? WrapHtmlBody(msg.BodyHtml)
-            : WrapPlainText(!string.IsNullOrEmpty(msg.BodyPlain) ? msg.BodyPlain : msg.BodyHtml);
+            : WrapPlainText(!string.IsNullOrEmpty(msg.BodyPlain) ? msg.BodyPlain
+                : !string.IsNullOrEmpty(msg.BodyHtml) ? msg.BodyHtml : msg.BodyNotice);
 
         LoadHtml(html);
     }
@@ -222,6 +226,9 @@ public partial class MessageBodyView : UserControl
         if (_navigationInFlight)
         {
             _queuedHtml = html;
+            // A page counts as loading until its last picture arrives, which can be
+            // minutes or never. Stopping it raises NavigationCompleted, which loads this one.
+            Web.CoreWebView2.Stop();
             return;
         }
 

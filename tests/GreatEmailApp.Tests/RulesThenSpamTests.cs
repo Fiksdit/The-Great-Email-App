@@ -1,6 +1,7 @@
 // FILE: tests/GreatEmailApp.Tests/RulesThenSpamTests.cs
-// Created: 2026-12-03 | Revised: 2026-12-30 | Rev: 3
+// Created: 2026-12-03 | Revised: 2026-12-30 | Rev: 4
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 4: ReadyToShow (FIX-2026-12-30-008).
 // Rev 3: MovedIds (FIX-2026-12-30-003).
 //
 // P2-1e: on each poll the rules run first; the spam filter only gets the
@@ -167,4 +168,53 @@ public class RulesThenSpamTests
         Assert.Equal(new uint[] { 2 }, moves);
         spam.Stop();
     }
+
+    // ----- What the Inbox list may show (FIX-2026-12-30-008) ----- //
+
+    private static Message Mail(string id, string from = "ads@vendor.com", string folder = "INBOX")
+    {
+        var m = Make.Msg("x", from, id: id);
+        m.AccountId = Acct.Id; m.FolderId = folder;
+        return m;
+    }
+
+    private static string Shown(RulesEngine r, params Message[] msgs) =>
+        string.Join(",", r.ReadyToShow(msgs).Select(m => m.Id));
+
+    [Fact]
+    public async Task ReadyToShow_HoldsMailARuleWillFile_AndNeverShowsItOnceMoved()
+    {
+        var (rules, poller, _) = BuildRules(true, VendorRule());
+        Assert.Equal("2", Shown(rules, Mail("1"), Mail("2", "pat@client.com")));
+        Assert.Equal("1", Shown(rules, Mail("1", folder: "INBOX.Vendor")));
+        await PollAndWait(rules, poller, Mail("1"));
+        Assert.Equal("", Shown(rules, Mail("1")));          // moved; a list read during the move still had it
+        Assert.Equal("", Shown(rules, Mail("5")));          // the next arrival is held too
+        Assert.Equal("INBOX.Vendor", rules.FilesInto(Mail("1")));
+        Assert.Null(rules.FilesInto(Mail("2", "pat@client.com")));
+    }
+
+    [Fact]
+    public async Task ReadyToShow_ShowsMailWhoseMoveFailed()
+    {
+        var (rules, poller, imap) = BuildRules(true, VendorRule());
+        imap.Handlers["MoveToFolderAsync"] = _ => Task.FromResult<Result<bool>>(Result.Fail<bool>("refused"));
+        await PollAndWait(rules, poller, Mail("1"));
+        Assert.Equal("1", Shown(rules, Mail("1")));
+    }
+
+    [Fact]
+    public void ReadyToShow_ShowsMailWhenTheRulesNeverGetToIt()
+    {
+        var (rules, _, _) = BuildRules(true, VendorRule());
+        var now = DateTimeOffset.UtcNow;
+        rules.Now = () => now;
+        Assert.Equal("", Shown(rules, Mail("1")));
+        now += RulesEngine.HoldLimit;
+        Assert.Equal("1", Shown(rules, Mail("1")));
+    }
+
+    [Fact]
+    public void ReadyToShow_ARuleThatOnlyFlags_HoldsNothing() =>
+        Assert.Equal("1", Shown(BuildRules(true, VendorRule(moves: false)).Rules, Mail("1")));
 }

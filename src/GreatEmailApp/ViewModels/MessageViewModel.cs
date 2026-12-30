@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/MessageViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 5
+// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 6
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 6: BodyNotice.
 // Rev 5: Origin.
 // Rev 4: OlderMatch.
 
@@ -77,6 +78,10 @@ public partial class MessageViewModel : ObservableObject
         !string.IsNullOrEmpty(Model.BodyHtml) ? Model.BodyHtml :
         !string.IsNullOrEmpty(Model.BodyPlain) ? Model.BodyPlain :
         Model.Preview;
+
+    /// <summary>Shown in the reading pane while the email has no text yet: "Loading…",
+    /// or why it couldn't be opened (FIX-2026-12-30-007).</summary>
+    [ObservableProperty] private string bodyNotice = "";
 
     public Brush AvatarBrush { get; }
 

@@ -1,6 +1,10 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 31
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 32
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 32: any open folder follows new mail, not just the Inbox; a folder or email that
+//         doesn't load is tried again, then says why; an email a rule just moved opens from
+//         its new folder (FIX-2026-12-30-007). Lists leave out mail a rule is about to
+//         file (FIX-2026-12-30-008).
 // Rev 31: "Search server" works in the all-mail views, and its results aren't replaced by a
 //         background refresh (FIX-2026-12-30-002). Mail filed by Create rule or "Always file
 //         here" leaves the list at once (FIX-2026-12-30-003), using the rule that
@@ -235,7 +239,7 @@ public partial class MainViewModel : ObservableObject
         if (res is Result<(List<Message> Messages, int Total)>.Ok ok)
         {
             var have = Messages.Select(m => m.Model.Id).ToHashSet();
-            foreach (var m in ok.Value.Messages.Where(m => !have.Contains(m.Id)))
+            foreach (var m in ReadyToShow(ok.Value.Messages).Where(m => !have.Contains(m.Id)))
                 InsertByDate(new MessageViewModel(m) { OlderMatch = true });
             MarkGroupTransitions();
             if (kind == MailMark.Unread) SetFolderUnread(folder, ok.Value.Total);
@@ -511,7 +515,6 @@ public partial class MainViewModel : ObservableObject
             App.MailPoller.MessagesPolled += (_, ev) =>
                 Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    OnInboxPolled(ev);
                     RefreshCountsIfDue(ev.Account.Id);
                     // New mail joins the all-unread views once the rules and spam filter have filed it.
                     if (ev.NewUids?.Count > 0) App.MarkedMail?.ScheduleRefresh(TimeSpan.FromSeconds(15), MailMark.Unread);
@@ -523,6 +526,10 @@ public partial class MainViewModel : ObservableObject
         // folder showed nothing with 4 unread). Refresh that account's counts.
         if (App.RulesEngine is not null)
         {
+            // After the rules, not on the poll itself: the list used to load while a
+            // rule was still moving the mail, and showed it (FIX-2026-12-30-008).
+            App.RulesEngine.PollProcessed += (_, ev) =>
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() => OnPollProcessed(ev)));
             App.RulesEngine.MailMoved += (_, ev) =>
                 Application.Current?.Dispatcher.BeginInvoke(new Action(() => ScheduleFolderCountRefresh(ev.Account.Id)));
         }
@@ -613,19 +620,16 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Marshalled to the UI thread from MailPoller.MessagesPolled. If the
-    /// user is currently viewing the inbox of the polled account, re-pull
-    /// the message list from IMAP — server state is the source of truth and
-    /// also reflects any moves the spam filter just performed (so freshly
-    /// auto-junked mail doesn't briefly flash in the list).
+    /// Marshalled to the UI thread from RulesEngine.PollProcessed: a poll is in and
+    /// the rules have filed its mail. If the user is viewing any folder of that account
+    /// (a rule may just have filed mail into it), re-pull its list from IMAP.
     /// </summary>
-    private async void OnInboxPolled(GreatEmailApp.Core.Notifications.MessagesPolledEvent ev)
+    private async void OnPollProcessed(GreatEmailApp.Core.Notifications.MessagesPolledEvent ev)
     {
         try
         {
             var folder = SelectedFolder;
             if (folder is null) return;
-            if (folder.Model.Special != SpecialFolder.Inbox) return;
             if (folder.Model.AccountId != ev.Account.Id) return;
 
             await RefreshCurrentFolderAsync().ConfigureAwait(true);
@@ -634,7 +638,7 @@ public partial class MainViewModel : ObservableObject
         {
             // Refresh failure must not blow up the UI thread. Worst case the
             // user sees the stale list and the next poll tries again.
-            Console.Error.WriteLine($"[MainViewModel.OnInboxPolled] {ex.Message}");
+            Console.Error.WriteLine($"[MainViewModel.OnPollProcessed] {ex.Message}");
         }
     }
 
@@ -645,33 +649,35 @@ public partial class MainViewModel : ObservableObject
     /// or credentials are missing. Does NOT touch StatusMessage or IsBusy —
     /// the user shouldn't see "Loading…" pop up out of nowhere.
     /// </summary>
-    private async Task RefreshCurrentFolderAsync()
+    /// <returns>What went wrong, or null.</returns>
+    private async Task<string?> RefreshCurrentFolderAsync()
     {
         var folder = SelectedFolder;
-        if (folder is null || string.IsNullOrEmpty(folder.Model.FullPath)) return;
-        if (_serverSearchActive) return; // the list holds search results; clearing the box reloads the folder
+        if (folder is null || string.IsNullOrEmpty(folder.Model.FullPath)) return null;
+        if (_serverSearchActive) return null; // the list holds search results; clearing the box reloads the folder
 
         var account = Accounts.FirstOrDefault(a => a.Model.Id == folder.Model.AccountId)?.Model;
-        if (account is null) return;
+        if (account is null) return null;
         var creds = _creds.Read(account.Id);
-        if (creds is null) return;
+        if (creds is null) return null;
 
-        var res = await _imap.ListMessagesAsync(account, creds.Value.Password, folder.Model.FullPath, 200);
-        if (res is not Result<System.Collections.Generic.List<Message>>.Ok ok) return;
+        var res = await ListFolderAsync(account, creds.Value.Password, folder.Model.FullPath, CancellationToken.None);
+        if (res is not Result<System.Collections.Generic.List<Message>>.Ok ok) return res.AsError;
+        var ready = ReadyToShow(ok.Value);
 
         // Re-verify the user is still on the same folder. The 0.5-3s IMAP
         // round-trip gives plenty of window to click into a different folder;
         // without this check the refresh would clobber the new folder's list
         // with stale data from the folder we started loading.
-        if (!ReferenceEquals(SelectedFolder, folder) || _serverSearchActive) return;
+        if (!ReferenceEquals(SelectedFolder, folder) || _serverSearchActive) return null;
 
         // Nothing new since the last look (most polls): leave the list alone, so it
         // doesn't shift under someone reading or scrolling it.
         static string KeyOf(Message m) => $"{m.Id}|{m.Unread}|{m.Flagged}|{m.Priority}";
-        if (ok.Value.Select(KeyOf).SequenceEqual(Messages.Where(m => !m.OlderMatch).Select(m => KeyOf(m.Model))))
+        if (ready.Select(KeyOf).SequenceEqual(Messages.Where(m => !m.OlderMatch).Select(m => KeyOf(m.Model))))
         {
             CorrectBadge(folder, ok.Value);
-            return;
+            return null;
         }
 
         // Snapshot the current selection PLUS its loaded body. We're about to
@@ -691,13 +697,13 @@ public partial class MainViewModel : ObservableObject
             ? new List<MessageViewModel>()
             : Messages.Where(m => m.OlderMatch && !listed.Contains(m.Model.Id)).ToList();
         Messages.Clear();
-        foreach (var m in ok.Value)
+        foreach (var m in ready)
             Messages.Add(new MessageViewModel(m));
         foreach (var m in older) InsertByDate(m);
         MarkGroupTransitions();
         CorrectBadge(folder, ok.Value);
 
-        StartBodyPrefetch(account, creds.Value.Password, folder.Model.FullPath, ok.Value);
+        StartBodyPrefetch(account, creds.Value.Password, folder.Model.FullPath, ready);
 
         if (!string.IsNullOrEmpty(selectedUid))
         {
@@ -719,6 +725,21 @@ public partial class MainViewModel : ObservableObject
                 SelectedMessage = null;
             }
         }
+        return null;
+    }
+
+    /// <summary>What a list may show: not the mail a rule is about to file, or has.</summary>
+    private static List<Message> ReadyToShow(List<Message> messages) =>
+        App.RulesEngine?.ReadyToShow(messages) ?? messages;
+
+    /// <summary>A folder's newest mail, tried twice; a failure is logged.</summary>
+    private async Task<Result<List<Message>>> ListFolderAsync(Account account, string password, string path, CancellationToken ct)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var res = await MailRetry.ReadAsync(t => _imap.ListMessagesAsync(account, password, path, ListLimit, t), ct);
+        if (!ct.IsCancellationRequested && res.AsError is { } error)
+            ActivityLog.Write("OPEN", $"{account.EmailAddress} {path}: failed after {sw.ElapsedMilliseconds} ms: {error}");
+        return res;
     }
 
     /// <summary>
@@ -1143,7 +1164,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private void RenderMarkedFromCache(MarkViewModel view, bool keepSelection)
     {
-        var list = App.MarkedMail.Get(view.Mark, view.Account?.Id);
+        var list = ReadyToShow(App.MarkedMail.Get(view.Mark, view.Account?.Id).ToList());
         _flaggedProblem = App.MarkedMail.Problems(view.Mark, view.Account?.Id);
 
         static string KeyOf(Message m) => $"{m.AccountId}|{m.FolderId}|{m.Id}|{m.Flagged}|{m.Priority}|{m.Unread}";
@@ -1331,13 +1352,13 @@ public partial class MainViewModel : ObservableObject
         var cached = await App.MessageCache.GetEnvelopesAsync(account.Id, folder.Model.FullPath, 25, ct);
         if (!ct.IsCancellationRequested && cached is Result<System.Collections.Generic.List<Message>>.Ok cachedOk && cachedOk.Value.Count > 0)
         {
-            foreach (var m in cachedOk.Value)
+            foreach (var m in ReadyToShow(cachedOk.Value))
                 Messages.Add(new MessageViewModel(m));
             MarkGroupTransitions();
             StatusMessage = $"{folder.Name}: {cachedOk.Value.Count} cached, refreshing…";
         }
 
-        var res = await _imap.ListMessagesAsync(account, creds.Value.Password, folder.Model.FullPath, 200, ct);
+        var res = await ListFolderAsync(account, creds.Value.Password, folder.Model.FullPath, ct);
         if (ct.IsCancellationRequested) return;
 
         if (res is Result<System.Collections.Generic.List<Message>>.Ok ok)
@@ -1345,11 +1366,12 @@ public partial class MainViewModel : ObservableObject
             // Replace cached envelopes with the fresh server state. Clear first
             // so we don't end up with duplicates from the cache pre-paint.
             Messages.Clear();
-            foreach (var m in ok.Value)
+            var ready = ReadyToShow(ok.Value);
+            foreach (var m in ready)
                 Messages.Add(new MessageViewModel(m));
             MarkGroupTransitions();
             CorrectBadge(folder, ok.Value);
-            StatusMessage = $"{folder.Name}: {ok.Value.Count} messages.";
+            StatusMessage = $"{folder.Name}: {ready.Count} messages.";
 
             // Index for search — fire and forget, never block the UI on disk I/O.
             // Then drop cached rows this listing shows have left the folder
@@ -1369,7 +1391,7 @@ public partial class MainViewModel : ObservableObject
             if (first is not null)
                 await SelectMessageAsync(first);
 
-            StartBodyPrefetch(account, creds.Value.Password, folderPath, listed);
+            StartBodyPrefetch(account, creds.Value.Password, folderPath, ready);
 
             // Signal the view that this was an explicit folder click so it
             // resets scroll to top. WPF's ScrollViewer doesn't auto-rewind
@@ -1618,8 +1640,15 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var res = await _imap.FetchBodyAsync(account, creds.Value.Password, message.Model.FolderId, uid, ct);
+        message.BodyNotice = "Loading…";
+        var res = await OpenBodyAsync(account, creds.Value.Password, message.Model, uid, ct);
         if (ct.IsCancellationRequested) return;
+        message.BodyNotice = res switch
+        {
+            Result<(string PlainText, string Html)>.Ok => "",
+            _ when MailRetry.IsGone(res) => "This email is no longer in this folder. It was moved or deleted. Press F5 to refresh the list.",
+            _ => $"This email couldn't be opened: {res.AsError} Click it again to retry.",
+        };
 
         if (res is Result<(string PlainText, string Html)>.Ok ok)
         {
@@ -1641,6 +1670,29 @@ public partial class MainViewModel : ObservableObject
         // -1 = never; 0 = immediately; otherwise wait N seconds and confirm we're
         // still on this same message before marking.
         ArmMarkReadTimer(message);
+    }
+
+    /// <summary>
+    /// An email's body, tried twice. If the email has just left the folder because a rule
+    /// here or on another PC filed it, it's opened from the folder that rule files it into.
+    /// </summary>
+    private async Task<Result<(string PlainText, string Html)>> OpenBodyAsync(
+        Account account, string password, Message m, uint uid, CancellationToken ct)
+    {
+        Task<Result<(string PlainText, string Html)>> Fetch(string path, uint id) =>
+            MailRetry.ReadAsync(t => _imap.FetchBodyAsync(account, password, path, id, t), ct);
+
+        var res = await Fetch(m.FolderId, uid);
+        if (MailRetry.IsGone(res) && App.RulesEngine?.FilesInto(m) is { } filed
+            && await _imap.ListMessagesAsync(account, password, filed, ListLimit, ct) is Result<List<Message>>.Ok there)
+        {
+            var same = there.Value.FirstOrDefault(x => x.Subject == m.Subject && x.SentAt == m.SentAt
+                && string.Equals(x.SenderEmail, m.SenderEmail, StringComparison.OrdinalIgnoreCase));
+            if (same is not null && uint.TryParse(same.Id, out var id)) res = await Fetch(filed, id);
+        }
+        if (!ct.IsCancellationRequested && res.AsError is { } error)
+            ActivityLog.Write("OPEN", $"{account.EmailAddress} {m.FolderId} uid {uid}: failed: {error}");
+        return res;
     }
 
     /// <summary>
@@ -1987,7 +2039,7 @@ public partial class MainViewModel : ObservableObject
             }
 
             StatusMessage = "Refreshing: this folder…";
-            await RefreshCurrentFolderAsync();
+            if (await RefreshCurrentFolderAsync() is { } problem) problems.Add($"{SelectedFolder?.Name}: {problem}");
 
             if (App.Auth?.IsSignedIn == true && App.SyncCoordinator is not null)
             {

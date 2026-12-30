@@ -1,5 +1,6 @@
 // FILE: src/GreatEmailApp.Core/Rules/IRulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-30 | Rev: 7
+// Created: 2026-05-01 | Revised: 2026-12-30 | Rev: 8
+// Rev 8: ReadyToShow, FilesInto (FIX-2026-12-30-008, -007).
 // Rev 7: RuleApplyResult.MovedIds.
 // Rev 6: MailMoved — lets the sidebar refresh unread counts after rules file mail.
 // Changed by: Claude Opus 5.6 on behalf of James Reed
@@ -50,6 +51,16 @@ public interface IRulesEngine
     /// rules run failed (no password, server error) — then with every message.
     /// </summary>
     event EventHandler<MessagesPolledEvent>? PollProcessed;
+
+    /// <summary>
+    /// The messages a list may show: leaves out Inbox mail a rule is about to file
+    /// away (until the rules have run on it) and mail a rule has already moved.
+    /// Mail whose move failed is shown, and nothing is held back for more than 2 minutes.
+    /// </summary>
+    List<Message> ReadyToShow(IEnumerable<Message> messages);
+
+    /// <summary>The folder the rules file this message into, or null.</summary>
+    string? FilesInto(Message message);
 
     /// <summary>Subscribe to NewMailPoller.MessagesPolled at startup so rules
     /// run on every freshly-arrived inbox listing. Idempotent.</summary>
