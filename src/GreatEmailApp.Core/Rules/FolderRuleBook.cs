@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Rules/FolderRuleBook.cs
-// Created: 2026-12-21 | Revised: 2026-12-21 | Rev: 1
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-21 | Revised: 2026-12-30 | Rev: 2
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: RuleHolding (FIX-2026-12-30-005).
 //
 // Folder rules (P2-1c) as shared code: "a folder owns a list of senders",
 // stored as one ordinary "Folder: X" MailRule (Match Any, one From-contains
@@ -80,6 +81,15 @@ public static class FolderRuleBook
         rule.UpdatedAt = DateTimeOffset.UtcNow;
         return wanted;
     }
+
+    /// <summary>
+    /// The rule that files <paramref name="entry"/> into this folder. Look it up here
+    /// after AddSenders: a folder can have several "Folder: X" rules, and taking the
+    /// first one ran the wrong rule (FIX-2026-12-30-005).
+    /// </summary>
+    public static MailRule? RuleHolding(IEnumerable<MailRule> all, string accountId, string folderPath, string entry) =>
+        all.FirstOrDefault(r => TargetsFolder(r, accountId, folderPath) && IsSenderList(r)
+                                && r.Conditions.SelectMany(SplitEntries).Contains(entry.Trim(), StringComparer.OrdinalIgnoreCase));
 
     // --------------------------------------------------------------------- //
     // Sender matching (same From logic as RulesEngine, From conditions only)

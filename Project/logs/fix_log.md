@@ -4,9 +4,31 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-30-005 — Create rule applied to 0 emails (KI-9)
+**Area:** Rules / QuickRule.Apply, MainViewModel.AcceptFilingOffer
+**Status:** ✅ Fixed in v0.19.1; covered by a unit test that fails with the old lookup
+**Priority:** P3 (new mail was still filed)
+
+**Root cause**
+- A folder can have several "Folder: X" rules: AddSenders can't add a second sender to a match-all rule, so it makes a new one. Both callers then took the first such rule, not the one holding the sender, and ran it on the Inbox.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- FolderRuleBook.RuleHolding finds the rule by the sender entry. Used by Create rule and "Always file here".
+
+**Files changed**
+- src/GreatEmailApp.Core/Rules/FolderRuleBook.cs (Rev 2), QuickRule.cs (Rev 2)
+- src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 31), tests/GreatEmailApp.Tests/QuickRuleTests.cs (Rev 2)
+
+**Rulebook:** §8 KI-9 closed
+
+---
+
 ## FIX-2026-12-30-004 — Scroll handle shrank to 8 px in long lists
 **Area:** Scrollbars / Themes/Controls.xaml, ScrollThumb
-**Status:** ✅ Fixed, not released; measured with 5,000 rows: 8 px before, 40 px after, still reaches the end
+**Status:** ✅ Fixed in v0.19.1; measured with 5,000 rows: 8 px before, 40 px after, still reaches the end
 **Priority:** P3
 
 **Root cause**
@@ -27,7 +49,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-30-003 — Mail filed by a new rule stayed in the list until Refresh
 **Area:** MainViewModel.CreateRuleFromMessage, ApplyFilingAsync / RulesEngine.ApplyAsync
-**Status:** ✅ Fixed, not released; checked with the real pop-up and made-up accounts
+**Status:** ✅ Fixed in v0.19.1; checked with the real pop-up and made-up accounts
 **Priority:** P3
 
 **Root cause**
@@ -50,7 +72,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-30-002 — "Search server" did nothing in the all-mail views (KI-8)
 **Area:** MainViewModel.SearchServerAsync
-**Status:** ✅ Fixed, not released; checked with made-up accounts, not on real mail
+**Status:** ✅ Fixed in v0.19.1; checked with made-up accounts, not on real mail
 **Priority:** P3
 
 **Root cause**
@@ -73,7 +95,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-30-001 — Retraining would learn Needs Reviewed and Not Spam as spam (KI-5)
 **Area:** Spam / SpamFilterEngine.TrainingKind
-**Status:** ✅ Fixed; covered by unit tests. Not released yet; not run against the real mailboxes
+**Status:** ✅ Fixed; covered by unit tests. In v0.19.1; not run against the real mailboxes
 **Priority:** P3 (would push real mail to spam after a retrain)
 
 **Symptom**

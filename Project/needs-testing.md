@@ -17,7 +17,7 @@ The one list of finished work that only James can check or do, and questions onl
 
 | # | What | Do this | It's right if | Ref | Since |
 |---|------|---------|---------------|-----|-------|
-| 1 | Every PC on v0.19.0 | On each PC except Nitro: Settings › About › Check for updates › Download & install. (Nitro runs its own build of the same code) | Each shows 0.19.0. The in-app update to this version has not been tried yet. Older than 0.14.0 drops the signature settings when it syncs | v0.19.0 | 2026-12-03 |
+| 1 | Every PC on v0.19.1 | On each PC except Nitro: Settings › About › Check for updates › Download & install. (Nitro runs its own build of the same code) | Each shows 0.19.1. The in-app update to this version has not been tried yet. Older than 0.14.0 drops the signature settings when it syncs | v0.19.1 | 2026-12-03 |
 | 2 | Signatures | Add one in Settings › Accounts, start a new email, then reply to one | It shows in the new email, and above the quoted text in the reply | v0.14.0 | 2026-12-03 |
 | 3 | Spam stats and Sent list | After a day of mail, open Settings › Spam stats, then the Sent folder | The numbers look reasonable, and Sent rows show "To:" and the recipient | v0.14.0 | 2026-12-03 |
 | 4 | Changes made after v0.14.0 | On v0.15.0 or later, try: a message with dark text in dark mode, dragging a message to a folder, Mark all as read, and sending a message. (Unread counts after rules move mail: **passed 2026-12-04**, Cheryl Buist folder) | Dark text is readable, the drag moves the message, the counts match, and sent mail lands in the same Sent folder Outlook uses | FIX-2026-12-04-001, -002, -003; FIX-2026-12-17-001 | 2026-12-04 |
@@ -38,7 +38,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 21 | All Spam › Needs Reviewed | Go through the 174 emails set aside on 12/21 (164 in jreed@, 10 in james@). Press **Not spam** on real ones, delete the rest | The folder is empty | spam cleanup 2026-12-21 | 2026-12-21 |
 | 22 | Spam checks for cold pitches | After a few days of mail, look at the Inbox and All Spam › TGEA | Fewer loan and follower pitches in the Inbox, and no real mail in TGEA | FIX-2026-12-22-001, -002 | 2026-12-22 |
 | 23 | Mark as spam on the first click | Use Mark as spam and moves as usual | The email leaves the first time. If one stays, the status bar names it; say so, and roughly when | FIX-2026-12-22-004 | 2026-12-22 |
-| 24 | List and menu fixes (needs the release after v0.19.0) | 1) Open Unread for all accounts, type a word in the list's search box, click **Search server for more results**. 2) Right-click an Inbox email › Create rule…, file its sender. 3) Scroll a long list. 4) Right-click Trash | 1) Results from every account, each with its folder; clearing the box brings the list back. 2) The filed emails leave the list at once. 3) The scroll handle is easy to grab. 4) No Rename or Delete | FIX-2026-12-30-002, -003, -004; P1-24 | 2026-12-30 |
+| 24 | List and menu fixes (v0.19.1) | 1) Open Unread for all accounts, type a word in the list's search box, click **Search server for more results**. 2) Right-click an Inbox email › Create rule…, file its sender. 3) Scroll a long list. 4) Right-click Trash | 1) Results from every account, each with its folder; clearing the box brings the list back. 2) The filed emails leave the list at once. 3) The scroll handle is easy to grab. 4) No Rename or Delete | FIX-2026-12-30-002, -003, -004; P1-24 | 2026-12-30 |
 
 ---
 

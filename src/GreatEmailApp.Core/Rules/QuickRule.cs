@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Rules/QuickRule.cs
-// Created: 2026-12-21 | Revised: 2026-12-21 | Rev: 1
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-21 | Revised: 2026-12-30 | Rev: 2
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: returns the rule the sender was really added to (FIX-2026-12-30-005).
 //
 // Right-click an email → "Create rule…" (P2-1i). Turns a few choices — this
 // sender / its domain / a subject line (optionally only from this sender),
@@ -153,8 +154,7 @@ public static class QuickRule
             if (firstMatch < 0 || (folderRuleIdx >= 0 && folderRuleIdx <= firstMatch))
             {
                 FolderRuleBook.AddSenders(all, m.AccountId, move!, new[] { entry });
-                var fr = all.First(r => FolderRuleBook.TargetsFolder(r, m.AccountId, move!) && FolderRuleBook.IsSenderList(r)
-                                        && r.Name.StartsWith("Folder:", StringComparison.Ordinal));
+                var fr = FolderRuleBook.RuleHolding(all, m.AccountId, move!, entry)!; // AddSenders just put it there
                 return new QuickRuleResult(fr.Id, true, $"Mail from {entry} will be filed in {Display(move!)}.");
             }
         }

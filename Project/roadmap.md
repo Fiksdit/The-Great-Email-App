@@ -91,7 +91,7 @@ Core email workflow that makes the app actually usable.
 | P1-20 | **Appearance choices** (Settings › Appearance) | ✅ v0.17.0 (2026-12-18) | **Owner ask (2026-12-18)**, before Pam's design pass. Colour palettes (Default = original design, Ocean, Forest, Plum, Rose, Amber, Graphite: accent + faint background tint); accent swatches incl. **Windows accent colour**; Light/Dark/System now follows Windows live; **Density** now works (it was saved but did nothing); **Email text size** (and the status-bar zoom slider, which was never connected). Not done, possible next: reading pane below the list or off, app font size, sender pictures on/off |
 | P1-21 | **Refresh button** (Home tab, F5) | ✅ v0.18.0 (2026-12-22) | **Owner ask (2026-12-21):** "a refresh or sync button to the app itself, so we can manually refresh and or pull data from the accounts". One click: new mail on every account, every account's folder list and counts, the open folder, and rules/settings from the cloud; label reads "Refreshing…" while it runs. F5 does the same (was Send/Receive only). |
 | P1-23 | **All-mail views** (Unread, Priority, Flagged) | ✅ v0.19.0 (2026-12-23) | **Owner ask (2026-12-23):** one list per status, for one account or all of them. Sidebar "All accounts" rows with counts; an icon row under each account. Unread leaves out Spam, Trash, Sent and Drafts, keeps up to 2,000 per account, and opens no email by itself. Rows name their folder. Filters and folder buttons over the list are icons with tooltips. `MarkViewModel`, `MarkedMailCache`. |
-| P1-24 | **No Delete or Rename on special folders** | ✅ Done 2026-12-30, not released | **Owner ask (2026-12-30).** Right-click on Inbox, Drafts, Outbox, Sent, Archive, Junk or Trash no longer offers Rename or Delete (both were already refused after the click). `FolderViewModel.CanRenameOrDelete`. |
+| P1-24 | **No Delete or Rename on special folders** | ✅ v0.19.1 (2026-12-30) | **Owner ask (2026-12-30).** Right-click on Inbox, Drafts, Outbox, Sent, Archive, Junk or Trash no longer offers Rename or Delete (both were already refused after the click). `FolderViewModel.CanRenameOrDelete`. |
 
 ---
 
@@ -265,6 +265,18 @@ Compose, search, notifications, HTML rendering.
 Customer-readable release notes. Newest first. Surfaced in **Settings → About → What's new** and on the GitHub Releases page. Internal `FIX-YYYY-MM-DD-NNN` IDs map to entries in `Project/logs/fix_log.md` for engineering context — this section is the user-friendly view.
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
+
+### v0.19.1 — 2026-12-30
+**What's new**
+- **Trash, Inbox, Sent and the other built-in folders can't be deleted or renamed by mistake.** Those choices are gone from their right-click menu.
+- **"Search server for more results" works in the Unread, Priority and Flagged lists**, across every folder and account. Each result shows where it came from.
+- **Longer scroll handle.** It no longer shrinks to a sliver in long lists.
+
+**Fixed**
+- Emails filed by Create rule or "Always file here" leave the list right away.
+- Create rule files the emails already in your Inbox, even when the folder had an older rule.
+- A new-mail check no longer replaces your server search results.
+- When the spam filter retrains, it no longer treats mail in Needs Reviewed or Not Spam as spam.
 
 ### v0.19.0 — 2026-12-23
 **What's new**
@@ -451,6 +463,8 @@ Internal milestone log — feature ships rolled into the master roadmap. The cus
 
 | ID | Feature | Shipped | Notes |
 |----|---------|---------|-------|
+| P1-24 | No Delete or Rename on special folders | 2026-12-30 (v0.19.1) | `4499689`. |
+| — | Spam training skips review folders; server search in all-mail views; filed rows drop at once; 40 px scroll handle; Create rule runs the right rule | 2026-12-30 (v0.19.1) | FIX-2026-12-30-001 to -005. `feb49bf`, `eb26905`. |
 | P1-23 | All-mail Unread / Priority / Flagged views; icon buttons over the list | 2026-12-23 (v0.19.0) | `MarkViewModel`, `MarkedMailCache`, `dcdbefa`. Priority and Flagged lists not clicked through (needs-testing row 20). |
 | P1-16 (cold pitches) | Unsigned mail, fake "Re:", pitch words; own mail not judged before its Sent is read | 2026-12-23 (v0.19.0) | FIX-2026-12-22-001, -002. `589180c`, `3e30fbc`. |
 | — | Hung server connections dialed again | 2026-12-23 (v0.19.0) | `ServerDialer`, FIX-2026-12-22-004, `244f6f2`. |

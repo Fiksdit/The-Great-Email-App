@@ -294,7 +294,7 @@ passphrase is unrecoverable — the user re-enters IMAP passwords manually.
 | KI-6 | P3 | `INBOX.spam` and `All Spam/*` also hold good mail that other mail programs junked (28 NWIDA, 7 Valor found 2026-12-17). The learning filter trains on it as spam. | Open — those 35 were refiled and the filter retrained; trusted senders are never caught. Consider training only on `All Spam/TGEA` plus the owner's own Mark as spam |
 | KI-7 | P3 | About 1 in 150 connections to mail.fiksdit.com:993 never answers. Cause unknown (InMotion or the network between). | Mitigated 2026-12-22: `ServerDialer` dials again (FIX-2026-12-22-004). Look for `CONN` lines in `activity.log` |
 | KI-8 | P3 | "Search server for more results" does nothing in the all-mail Unread / Priority / Flagged views, because no folder is selected. | ✅ Fixed 2026-12-30: searches every folder of the view's account(s) (FIX-2026-12-30-002) |
-| KI-9 | P3 | Create rule can report "Applied to 0 email(s)": if a rule named "Folder: …" with one sender and Match = All already files to that folder, `QuickRule.Apply` adds a second rule but returns the first one's id, so the wrong rule runs on the Inbox. New mail is still filed. Found 2026-12-30 in a test. | Open: look the rule up the way `FolderRuleBook.AddSenders` does (Match = Any) |
+| KI-9 | P3 | Create rule can report "Applied to 0 email(s)": if a rule named "Folder: …" with one sender and Match = All already files to that folder, `QuickRule.Apply` adds a second rule but returns the first one's id, so the wrong rule runs on the Inbox. New mail is still filed. Found 2026-12-30 in a test. | ✅ Fixed 2026-12-30 — `FolderRuleBook.RuleHolding` (FIX-2026-12-30-005) |
 
 ---
 

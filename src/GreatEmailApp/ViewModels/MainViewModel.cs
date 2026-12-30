@@ -3,7 +3,8 @@
 // Changed by: Claude Opus 5.6 on behalf of James Reed
 // Rev 31: "Search server" works in the all-mail views, and its results aren't replaced by a
 //         background refresh (FIX-2026-12-30-002). Mail filed by Create rule or "Always file
-//         here" leaves the list at once (FIX-2026-12-30-003).
+//         here" leaves the list at once (FIX-2026-12-30-003), using the rule that
+//         holds the sender (-005).
 // Rev 30: all-mail views (P1-23): Unread joins Priority and Flagged, each for all
 //         accounts or one, with counts (MarkViewModel, OpenView).
 // Rev 29: Unread / Flagged / Priority pills also fetch matches older than the newest
@@ -2133,9 +2134,7 @@ public partial class MainViewModel : ObservableObject
         App.Rules.Save(all);
         _filing.Reset(o);
         FilingOffer = null;
-        var rule = all.FirstOrDefault(r => GreatEmailApp.Core.Rules.FolderRuleBook.TargetsFolder(r, o.AccountId, o.FolderPath)
-                                           && GreatEmailApp.Core.Rules.FolderRuleBook.IsSenderList(r)
-                                           && r.Name.StartsWith("Folder:", StringComparison.Ordinal));
+        var rule = GreatEmailApp.Core.Rules.FolderRuleBook.RuleHolding(all, o.AccountId, o.FolderPath, o.Entry);
         StatusMessage = $"New mail from {o.Entry} will be filed in {FolderLabel(o.FolderPath)}.";
         // Owner (2026-12-21): offer to file the mail already there too, or he
         // has to find the rule and run it by hand.

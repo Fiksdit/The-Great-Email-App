@@ -1,6 +1,7 @@
 // FILE: tests/GreatEmailApp.Tests/QuickRuleTests.cs
-// Created: 2026-12-21 | Revised: 2026-12-21 | Rev: 1
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-21 | Revised: 2026-12-30 | Rev: 2
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: two "Folder: X" rules for one folder (FIX-2026-12-30-005).
 //
 // P2-1i: right-click → Create rule. Subject cleaning, where the rule lands,
 // and that the rule built really matches the email (and its siblings).
@@ -60,6 +61,20 @@ public class QuickRuleTests
         var rule = Assert.Single(all);
         Assert.Equal("Folder: Orders", rule.Name);
         Assert.Equal("ebay.com", rule.Conditions.Single().Value);
+    }
+
+    [Fact]
+    public void PlainMove_ReturnsTheRuleHoldingTheSender_NotAnotherForThatFolder()
+    {
+        // FIX-2026-12-30-005: a match-all "Folder: Ads" rule can't take a second
+        // sender, so a new rule is made; its id must come back, not the old one's.
+        var all = new List<MailRule> { new() { Id = "old", Name = "Folder: Ads", AccountId = "a1", Match = RuleMatch.All,
+            Conditions = { new RuleCondition { Field = RuleField.From, Op = RuleOp.Contains, Value = "nobody@z.com" } },
+            Actions = { new RuleActionItem { Type = RuleAction.MoveToFolder, Value = "INBOX.Ads" } } } };
+        var m = Msg("ads@vendor.com", "Sale");
+        var r = QuickRule.Apply(all, m, new QuickRuleChoice(QuickWho.Sender, "", false, "INBOX.Ads", false, false, false, false));
+        Assert.True(RulesEngine.Matches(all.Single(x => x.Id == r.RuleId), m));
+        Assert.Equal(2, all.Count);
     }
 
     [Fact]
