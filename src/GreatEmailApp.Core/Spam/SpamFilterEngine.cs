@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-30 | Rev: 13
+// Created: 2026-05-15 | Revised: 2026-12-30 | Rev: 14
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 14: ReadyToShow keeps spam out of the lists until it's checked (FIX-2026-12-30-010).
 // Rev 13: training skips Needs Reviewed and Not Spam folders (FIX-2026-12-30-001).
 // Rev 12: IsSelfSpoof waits for that address's own Sent scan, and an account
 // added mid-session gets scanned (FIX-2026-12-22-002).
@@ -107,6 +108,33 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
 
         try { await ApplyAsync(ev.Account, ev.FolderPath, ev.Messages); }
         catch (Exception ex) { Console.Error.WriteLine($"[SpamFilterEngine.OnMessagesPolled] {ex.Message}"); }
+        _hold.Checked(ev);
+        try { PollChecked?.Invoke(this, ev); }
+        catch { /* UI handler only */ }
+    }
+
+    /// <inheritdoc/>
+    public event EventHandler<MessagesPolledEvent>? PollChecked;
+
+    private readonly InboxHold _hold = new();
+
+    // Test seam for the hold limit.
+    internal Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.UtcNow;
+
+    /// <inheritdoc/>
+    public List<Message> ReadyToShow(IEnumerable<Message> messages)
+    {
+        var config = _configStore.Load();
+        HashSet<string>? own = null;
+        SpamContext? context = null;
+        // NOTE: read mail is judged too. A caught email is marked read just before it's
+        // moved, and a list loaded in between must not show it.
+        return _hold.Ready(messages, m =>
+        {
+            if (!config.Enabled) return false;
+            own ??= OwnDomains();
+            return CaughtBy(m, config, own, context ??= BuildContext(config, own)) is not null;
+        }, Now());
     }
 
     // --------------------------------------------------------------------- //
@@ -395,6 +423,20 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     private static bool NeedsBootstrap(SpamFilterConfig c) =>
         !c.TrustedBootstrapDone || c.TrustedSenders.Count == 0;
 
+    /// <summary>Which layer catches this message (first that applies, for Settings → Spam stats), or null.</summary>
+    private string? CaughtBy(Message msg, SpamFilterConfig config, IReadOnlySet<string> own, SpamContext context)
+    {
+        var verdict = _filter.Classify(msg, config, context);
+        return verdict.Kind == SpamKind.Spam
+                ? verdict.Reasons.Contains("Sender is in blocked list") ? SpamLayer.BlockedList
+                : verdict.Reasons.Any(r => r.StartsWith("Sender name claims", StringComparison.Ordinal)
+                                        || r.StartsWith("Mentions ", StringComparison.Ordinal)) ? SpamLayer.Brand
+                : SpamLayer.Keywords
+            : IsLearnedSpam(msg, config, own) ? SpamLayer.Learning
+            : IsSelfSpoof(msg) ? SpamLayer.SelfSpoof
+            : null;
+    }
+
     public async Task<Result<SpamFilterResult>> ApplyAsync(
         Account account, string folderPath, IEnumerable<Message> messages,
         CancellationToken ct = default)
@@ -422,17 +464,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             if (!msg.Unread) continue;
             considered++;
 
-            var verdict = _filter.Classify(msg, config, context);
-            // Which layer caught it, for Settings → Spam stats (first that applies).
-            string? layer =
-                verdict.Kind == SpamKind.Spam
-                    ? verdict.Reasons.Contains("Sender is in blocked list") ? SpamLayer.BlockedList
-                    : verdict.Reasons.Any(r => r.StartsWith("Sender name claims", StringComparison.Ordinal)
-                                            || r.StartsWith("Mentions ", StringComparison.Ordinal)) ? SpamLayer.Brand
-                    : SpamLayer.Keywords
-                : IsLearnedSpam(msg, config, own) ? SpamLayer.Learning
-                : IsSelfSpoof(msg) ? SpamLayer.SelfSpoof
-                : null;
+            var layer = CaughtBy(msg, config, own, context);
             if (layer is null) continue;
 
             // Mark seen FIRST so the user never sees a Junk unread count tick
@@ -458,6 +490,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
             if (moved is Result<string>.Ok)
             {
                 filtered++;
+                _hold.Moved(account.Id, folderPath, msg.Id);
                 _stats.RecordCatch(account, msg, layer);
             }
             else if (moved is Result<string>.Fail moveFail)

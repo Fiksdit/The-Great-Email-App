@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Notifications/NewMailEvent.cs
-// Created: 2026-04-30 | Revised: 2026-11-21 | Rev: 2
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-30 | Rev: 3
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 3: TopUid (FIX-2026-12-30-010).
 
 using GreatEmailApp.Core.Models;
 
@@ -22,4 +23,10 @@ public sealed record NewMailEvent(Account Account, Message Message);
 /// there is no baseline — "incoming only" rules skip that cycle.</para>
 /// </summary>
 public sealed record MessagesPolledEvent(Account Account, string FolderPath, IReadOnlyList<Message> Messages,
-    IReadOnlySet<uint>? NewUids = null);
+    IReadOnlySet<uint>? NewUids = null)
+{
+    /// <summary>Highest uid in the poll. Kept when the rules pass on only the mail
+    /// they didn't claim, so the spam filter knows how far the poll went.</summary>
+    public uint TopUid { get; init; } =
+        Messages.Select(m => uint.TryParse(m.Id, out var u) ? u : 0u).DefaultIfEmpty(0u).Max();
+}

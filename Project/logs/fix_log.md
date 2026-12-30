@@ -4,9 +4,33 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-30-010 — Spam showed in the Inbox until the filter moved it
+**Area:** Spam filter / SpamFilterEngine, InboxHold
+**Status:** ✅ Fixed 2026-12-30, v0.19.2; unit tests, and the real list code with a made-up mailbox; not run on the real one
+**Priority:** P2
+
+**Root cause**
+- The spam filter runs after the rules, and the list reloaded as soon as the rules were done, while the filter was still moving mail.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- The hold from FIX-2026-12-30-008 is now one class, InboxHold, with one instance in the rules engine and one in the spam filter. A list shows what both let through.
+- The list reloads on SpamFilterEngine.PollChecked, after both have run. MessagesPolledEvent.TopUid tells the filter how far the poll went, since it only receives mail that no rule claimed.
+- The same safety: a failed move shows the email, and nothing is held for more than 2 minutes. With the filter off, nothing is held.
+- Known limit: spam-looking mail that a rule claims but leaves in the Inbox waits for the next mail check before it shows.
+
+**Files changed**
+- src/GreatEmailApp.Core/Notifications/InboxHold.cs (new), NewMailEvent.cs (Rev 3), Rules/RulesEngine.cs, Spam/SpamFilterEngine.cs (Rev 14), ISpamFilterEngine.cs (Rev 5), ViewModels/MainViewModel.cs, tests RulesThenSpamTests.cs
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-30-009 — Full-screen window couldn't be dragged to another monitor
 **Area:** Title bar / TitleBar.xaml.cs
-**Status:** ✅ Fixed, not released; checked with the real window that it restores under the pointer; the mouse drag itself still needs a try by hand
+**Status:** ✅ Fixed 2026-12-30, v0.19.2; checked with the real window that it restores under the pointer; the mouse drag itself still needs a try by hand
 **Priority:** P3
 
 **Root cause**
@@ -27,7 +51,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-30-008 — Mail a rule files away showed in the Inbox first
 **Area:** Rules / RulesEngine, MainViewModel
-**Status:** ✅ Fixed, not released; unit tests, and the real list code with a made-up mailbox; not run on the real one
+**Status:** ✅ Fixed 2026-12-30, v0.19.2; unit tests, and the real list code with a made-up mailbox; not run on the real one
 **Priority:** P2
 
 **Root cause**
@@ -39,7 +63,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 **Fix**
 - The list reloads after the rules have run (PollProcessed). RulesEngine.ReadyToShow leaves out Inbox mail that a rule will move or delete, until the rules have run on it, and mail already moved. Safety: a failed move shows the email, and nothing is held for more than 2 minutes.
 - Owner's rule (2026-12-30): mail must not show in the Inbox until the rules have checked it and it's staying.
-- Not covered: the spam filter runs after the rules, so mail it moves can still show briefly.
+- The spam filter's catches: FIX-2026-12-30-010, which also moved the hold logic into InboxHold.
 
 **Files changed**
 - src/GreatEmailApp.Core/Rules/RulesEngine.cs (Rev 14), IRulesEngine.cs (Rev 8), ViewModels/MainViewModel.cs (Rev 32), tests RulesThenSpamTests.cs (Rev 4)
@@ -50,7 +74,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-30-007 — New MobileSentrix mail missing from its open folder; failures were silent
 **Area:** MainViewModel / folder and email loading
-**Status:** ✅ Fixed, not released; unit tests, and the real list code with a made-up mailbox. The server and ImapService listed the real folder correctly in a read-only check
+**Status:** ✅ Fixed 2026-12-30, v0.19.2; unit tests, and the real list code with a made-up mailbox. The server and ImapService listed the real folder correctly in a read-only check
 **Priority:** P2
 
 **Root cause**
@@ -73,7 +97,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-30-006 — Emails stayed blank after one with a picture that never loaded
 **Area:** Reading pane / MessageBodyView
-**Status:** ✅ Fixed, not released; reproduced with a picture server that never answers: later emails stayed blank, also after clicking off and back. Now each shows in under 0.2 s
+**Status:** ✅ Fixed 2026-12-30, v0.19.2; reproduced with a picture server that never answers: later emails stayed blank, also after clicking off and back. Now each shows in under 0.2 s
 **Priority:** P1
 
 **Root cause**

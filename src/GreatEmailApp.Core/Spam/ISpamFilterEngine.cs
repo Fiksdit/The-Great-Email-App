@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Spam/ISpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-03 | Rev: 4
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-05-15 | Revised: 2026-12-30 | Rev: 5
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 5: PollChecked, ReadyToShow (FIX-2026-12-30-010).
 
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Services;
@@ -20,6 +21,15 @@ public interface ISpamFilterEngine
     /// by future "Re-filter inbox" Settings action — not wired in Phase 1.</summary>
     Task<Result<SpamFilterResult>> ApplyAsync(Account account, string folderPath,
         IEnumerable<Message> messages, CancellationToken ct = default);
+
+    /// <summary>Raised (on a worker thread) when a poll has been through the rules and
+    /// this filter, whether or not either worked: lists can load it now.</summary>
+    event EventHandler<Notifications.MessagesPolledEvent>? PollChecked;
+
+    /// <summary>The messages a list may show: leaves out Inbox mail this filter is about
+    /// to move, and mail it has moved. Mail whose move failed is shown, and nothing is
+    /// held back for more than 2 minutes.</summary>
+    List<Message> ReadyToShow(IEnumerable<Message> messages);
 
     // ----- Learning filter ----- //
 

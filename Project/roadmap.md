@@ -266,6 +266,17 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
 
+### v0.19.2 — 2026-12-30
+**What's new**
+- **Mail that's going somewhere else no longer shows in the Inbox first.** New email appears once your rules and the spam filter have checked it. If a check can't finish within 2 minutes, the email shows anyway.
+- **An open folder updates by itself** when a rule files new mail into it.
+- **Drag a full-screen window** by its title bar to move it to another monitor.
+
+**Fixed**
+- One picture that never loaded could leave every email after it blank.
+- An email that a rule has just moved still opens when you click it.
+- If a folder or email can't load, the app tries again, then tells you why. Refresh no longer says "up to date" when the open folder didn't load.
+
 ### v0.19.1 — 2026-12-30
 **What's new**
 - **Trash, Inbox, Sent and the other built-in folders can't be deleted or renamed by mistake.** Those choices are gone from their right-click menu.
@@ -463,6 +474,7 @@ Internal milestone log — feature ships rolled into the master roadmap. The cus
 
 | ID | Feature | Shipped | Notes |
 |----|---------|---------|-------|
+| — | Emails no longer blank behind a stuck picture; open folders follow new mail; filed mail and spam stay out of the Inbox list; full-screen drag | 2026-12-30 (v0.19.2) | FIX-2026-12-30-006 to -010. `a0d908b`. |
 | P1-24 | No Delete or Rename on special folders | 2026-12-30 (v0.19.1) | `4499689`. |
 | — | Spam training skips review folders; server search in all-mail views; filed rows drop at once; 40 px scroll handle; Create rule runs the right rule | 2026-12-30 (v0.19.1) | FIX-2026-12-30-001 to -005. `feb49bf`, `eb26905`. |
 | P1-23 | All-mail Unread / Priority / Flagged views; icon buttons over the list | 2026-12-23 (v0.19.0) | `MarkViewModel`, `MarkedMailCache`, `dcdbefa`. Priority and Flagged lists not clicked through (needs-testing row 20). |

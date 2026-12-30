@@ -20,7 +20,6 @@
 // (P2-1e), and every 30 min per account the Spam-category rules sweep the
 // spam folders (P2-1d).
 
-using System.Collections.Concurrent;
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Notifications;
 using GreatEmailApp.Core.Services;
@@ -95,7 +94,7 @@ public sealed class RulesEngine : IRulesEngine
             if (r is Result<RuleApplyResult>.Ok ok) handled = ok.Value.HandledIds;
         }
         catch { /* best-effort; the next poll will try again */ }
-        MarkProcessed(ev);
+        _hold.Checked(ev);
 
         // P2-1e: the spam filter runs after rules, on what no rule claimed.
         var rest = handled.Count == 0 ? ev.Messages
@@ -115,43 +114,13 @@ public sealed class RulesEngine : IRulesEngine
     // What a mail list may show (FIX-2026-12-30-008)
     // --------------------------------------------------------------------- //
 
-    /// <summary>Longest a message is held back when the rules don't get to it (server down).</summary>
-    internal static readonly TimeSpan HoldLimit = TimeSpan.FromMinutes(2);
-
-    // Highest Inbox uid the rules have run on, per account. Uids only go up.
-    private readonly ConcurrentDictionary<string, uint> _processed = new();
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _heldSince = new();
-    private readonly ConcurrentDictionary<string, byte> _moved = new();
-
-    private static string KeyOf(string accountId, string folderPath, string id) =>
-        $"{accountId}|{folderPath.ToUpperInvariant()}|{id}";
-
-    private void MarkProcessed(MessagesPolledEvent ev)
-    {
-        if (!IsInbox(ev.FolderPath)) return;
-        foreach (var m in ev.Messages) _heldSince.TryRemove(KeyOf(ev.Account.Id, ev.FolderPath, m.Id), out _);
-        var top = ev.Messages.Select(m => uint.TryParse(m.Id, out var u) ? u : 0u).DefaultIfEmpty(0u).Max();
-        _processed.AddOrUpdate(ev.Account.Id, top, (_, was) => Math.Max(was, top));
-    }
-
-    private static bool IsInbox(string path) => string.Equals(path, "INBOX", StringComparison.OrdinalIgnoreCase);
+    private readonly InboxHold _hold = new();
 
     /// <inheritdoc/>
     public List<Message> ReadyToShow(IEnumerable<Message> messages)
     {
         List<MailRule>? rules = null;
-        var show = new List<Message>();
-        foreach (var m in messages)
-        {
-            var key = KeyOf(m.AccountId, m.FolderId, m.Id);
-            if (_moved.ContainsKey(key)) continue;
-            if (IsInbox(m.FolderId) && uint.TryParse(m.Id, out var uid)
-                && !(_processed.TryGetValue(m.AccountId, out var done) && uid <= done)
-                && RemovedBy(rules ??= _rules.LoadAll().ToList(), m) is not null
-                && Now() - _heldSince.GetOrAdd(key, _ => Now()) < HoldLimit) continue;
-            show.Add(m);
-        }
-        return show;
+        return _hold.Ready(messages, m => RemovedBy(rules ??= _rules.LoadAll().ToList(), m) is not null, Now());
     }
 
     /// <inheritdoc/>
@@ -339,7 +308,7 @@ public sealed class RulesEngine : IRulesEngine
                     if (ran is Result<bool>.Ok && action.Type is (RuleAction.MoveToFolder or RuleAction.Delete))
                     {
                         movedIds.Add(msg.Id);
-                        _moved.TryAdd(KeyOf(account.Id, folderPath, msg.Id), 0);
+                        _hold.Moved(account.Id, folderPath, msg.Id);
                     }
                     // Only new arrivals or a manual run — the per-poll re-scan of
                     // recent inbox mail would otherwise re-fire this every cycle.

@@ -1,7 +1,7 @@
 // FILE: tests/GreatEmailApp.Tests/RulesThenSpamTests.cs
 // Created: 2026-12-03 | Revised: 2026-12-30 | Rev: 4
 // Changed by: Claude Opus 5.6 on behalf of James Reed
-// Rev 4: ReadyToShow (FIX-2026-12-30-008).
+// Rev 4: ReadyToShow, rules and spam filter (FIX-2026-12-30-008, -010).
 // Rev 3: MovedIds (FIX-2026-12-30-003).
 //
 // P2-1e: on each poll the rules run first; the spam filter only gets the
@@ -210,11 +210,80 @@ public class RulesThenSpamTests
         var now = DateTimeOffset.UtcNow;
         rules.Now = () => now;
         Assert.Equal("", Shown(rules, Mail("1")));
-        now += RulesEngine.HoldLimit;
+        now += InboxHold.Limit;
         Assert.Equal("1", Shown(rules, Mail("1")));
     }
 
     [Fact]
     public void ReadyToShow_ARuleThatOnlyFlags_HoldsNothing() =>
         Assert.Equal("1", Shown(BuildRules(true, VendorRule(moves: false)).Rules, Mail("1")));
+
+    // ----- The same for the spam filter (FIX-2026-12-30-010) ----- //
+
+    private static async Task<(SpamFilterEngine Spam, Func<Task> Poll, Func<string> List)> SpamRig(
+        bool moveWorks = true, bool enabled = true, params Message[] inbox)
+    {
+        // The rule only marks the vendor's mail, so it stays in the Inbox.
+        var (rules, poller, _) = BuildRules(true, VendorRule(moves: false));
+        var (svc, fake) = FakeImap.Create();
+        fake.Handlers["SetSeenAsync"] = _ => Task.FromResult<Result<bool>>(Result.Ok(true));
+        fake.Handlers["MoveToNamedPathAsync"] = _ => Task.FromResult<Result<string>>(
+            moveWorks ? Result.Ok("INBOX.All Spam.TGEA") : Result.Fail<string>("refused"));
+        fake.Handlers["ListFoldersAsync"] = _ => Task.FromResult<Result<List<Folder>>>(Result.Ok(new List<Folder>()));
+        var spam = new SpamFilterEngine(new MemSpamStore(new SpamFilterConfig { Enabled = enabled, TrustedBootstrapDone = true, TrustedSenders = { "x@y.com" } }),
+            new SpamFilter(), new MemAccountStore(Acct), new MemCredentialStore(), svc, poller,
+            Path.Combine(Path.GetTempPath(), $"tgea-test-model-{Guid.NewGuid():N}.json"), rules);
+        spam.Start();
+        await Task.Yield();
+        return (spam, async () =>
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            spam.PollChecked += (_, _) => done.TrySetResult();
+            poller.Raise(new MessagesPolledEvent(Acct, "INBOX", inbox));
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }, () => string.Join(",", spam.ReadyToShow(inbox).Select(m => m.Id)));
+    }
+
+    private static Message Phish(string id, bool unread = true)
+    {
+        var m = Make.Msg("DocuSign", "support@symbiosis1.net", id: id, unread: unread);
+        m.AccountId = Acct.Id;
+        return m;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // already marked read, about to be moved
+    public async Task Spam_IsHeldUntilChecked_AndNeverShownOnceMoved(bool unread)
+    {
+        var (_, poll, list) = await SpamRig(inbox: new[] { Phish("1", unread), Mail("2", "pat@client.com") });
+        Assert.Equal("2", list());
+        await poll();
+        Assert.Equal(unread ? "2" : "1,2", list()); // mail read elsewhere stays, as the filter leaves it alone
+    }
+
+    [Fact]
+    public async Task Spam_WhoseMoveFailed_IsShown()
+    {
+        var (_, poll, list) = await SpamRig(moveWorks: false, inbox: Phish("1"));
+        await poll();
+        Assert.Equal("1", list());
+    }
+
+    [Fact]
+    public async Task Spam_FilterOff_HoldsNothing() =>
+        Assert.Equal("1", (await SpamRig(enabled: false, inbox: Phish("1"))).List());
+
+    [Fact]
+    public async Task Spam_LookingMailARuleKept_IsShownAfterThePoll()
+    {
+        // The rule claims it, so the filter never sees it; TopUid says the poll covered it.
+        var m = Make.Msg("DocuSign", "ads@vendor.com", id: "7");
+        m.AccountId = Acct.Id;
+        var (spam, poll, list) = await SpamRig(inbox: m);
+        Assert.Equal("", list());
+        await poll();
+        Assert.Equal("7", list());
+        spam.Stop();
+    }
 }

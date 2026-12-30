@@ -33,11 +33,16 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-30 — Hide spam too, then release v0.19.2
+> "Hide spam too, release / Also keep spam out of the Inbox list until it's checked, then publish"
+
+- **Went to:** FIX-2026-12-30-010, in v0.19.2 with FIX-2026-12-30-006 to -009.
+
 ### 2026-12-30 — Dragging, blank emails, mail in the Inbox before the rules
 > "when it is in full screen and you want to drag it to another monitor, it won't let you drag it like other apps will." A MobileSentrix email "didn't load even after I clicked off of it and back on", and new ones weren't in the folder after a refresh. "it should be opening instantly no matter where it's at". "It should not show in the inbox if it's going to be moved to the folder [...] until it's been processed by the rule, and the rule says it's not going to be moved."
 
-- **Went to:** FIX-2026-12-30-006 to -009. Go out with the next release.
-- He also asked about Microsoft To Do from Claude: no connector exists; a script using Microsoft's own To Do connection was suggested. Waiting for his answer.
+- **Went to:** FIX-2026-12-30-006 to -009, in v0.19.2.
+- Microsoft To Do from Claude: on hold (James, 2026-12-30: "i don't use it regularly and we have google calendar, which is about the same"). Use Google Calendar for reminders. Don't bring it up again.
 
 ### 2026-12-30 — Release v0.19.1
 > "Fix it, then release. Fix the Create rule count bug, then publish everything as v0.19.1" (picked from the choices offered)

@@ -3,8 +3,8 @@
 // Changed by: Claude Opus 5.6 on behalf of James Reed
 // Rev 32: any open folder follows new mail, not just the Inbox; a folder or email that
 //         doesn't load is tried again, then says why; an email a rule just moved opens from
-//         its new folder (FIX-2026-12-30-007). Lists leave out mail a rule is about to
-//         file (FIX-2026-12-30-008).
+//         its new folder (FIX-2026-12-30-007). Lists leave out mail that a rule or the
+//         spam filter is about to move (FIX-2026-12-30-008, -010).
 // Rev 31: "Search server" works in the all-mail views, and its results aren't replaced by a
 //         background refresh (FIX-2026-12-30-002). Mail filed by Create rule or "Always file
 //         here" leaves the list at once (FIX-2026-12-30-003), using the rule that
@@ -521,15 +521,19 @@ public partial class MainViewModel : ObservableObject
                 }));
         }
 
+        // After the rules and the spam filter, not on the poll itself: the list used to load
+        // while mail was still being moved, and showed it (FIX-2026-12-30-008, -010).
+        if (App.SpamFilterEngine is not null)
+        {
+            App.SpamFilterEngine.PollChecked += (_, ev) =>
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() => OnPollChecked(ev)));
+        }
+
         // Rules file mail into folders on the server; without this the
         // destination's unread badge stayed at its startup value (Cheryl's
         // folder showed nothing with 4 unread). Refresh that account's counts.
         if (App.RulesEngine is not null)
         {
-            // After the rules, not on the poll itself: the list used to load while a
-            // rule was still moving the mail, and showed it (FIX-2026-12-30-008).
-            App.RulesEngine.PollProcessed += (_, ev) =>
-                Application.Current?.Dispatcher.BeginInvoke(new Action(() => OnPollProcessed(ev)));
             App.RulesEngine.MailMoved += (_, ev) =>
                 Application.Current?.Dispatcher.BeginInvoke(new Action(() => ScheduleFolderCountRefresh(ev.Account.Id)));
         }
@@ -620,11 +624,11 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Marshalled to the UI thread from RulesEngine.PollProcessed: a poll is in and
-    /// the rules have filed its mail. If the user is viewing any folder of that account
+    /// Marshalled to the UI thread from SpamFilterEngine.PollChecked: a poll is in
+    /// and the rules and the spam filter have moved what they move. If the user is viewing any folder of that account
     /// (a rule may just have filed mail into it), re-pull its list from IMAP.
     /// </summary>
-    private async void OnPollProcessed(GreatEmailApp.Core.Notifications.MessagesPolledEvent ev)
+    private async void OnPollChecked(GreatEmailApp.Core.Notifications.MessagesPolledEvent ev)
     {
         try
         {
@@ -638,7 +642,7 @@ public partial class MainViewModel : ObservableObject
         {
             // Refresh failure must not blow up the UI thread. Worst case the
             // user sees the stale list and the next poll tries again.
-            Console.Error.WriteLine($"[MainViewModel.OnPollProcessed] {ex.Message}");
+            Console.Error.WriteLine($"[MainViewModel.OnPollChecked] {ex.Message}");
         }
     }
 
@@ -728,9 +732,12 @@ public partial class MainViewModel : ObservableObject
         return null;
     }
 
-    /// <summary>What a list may show: not the mail a rule is about to file, or has.</summary>
-    private static List<Message> ReadyToShow(List<Message> messages) =>
-        App.RulesEngine?.ReadyToShow(messages) ?? messages;
+    /// <summary>What a list may show: not the mail a rule or the spam filter is about to move, or has.</summary>
+    private static List<Message> ReadyToShow(List<Message> messages)
+    {
+        var list = App.RulesEngine?.ReadyToShow(messages) ?? messages;
+        return App.SpamFilterEngine?.ReadyToShow(list) ?? list;
+    }
 
     /// <summary>A folder's newest mail, tried twice; a failure is logged.</summary>
     private async Task<Result<List<Message>>> ListFolderAsync(Account account, string password, string path, CancellationToken ct)
