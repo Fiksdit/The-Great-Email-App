@@ -1,6 +1,7 @@
 // FILE: tests/GreatEmailApp.Tests/RulesThenSpamTests.cs
-// Created: 2026-12-03 | Revised: 2026-12-04 | Rev: 2
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-03 | Revised: 2026-12-30 | Rev: 3
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 3: MovedIds (FIX-2026-12-30-003).
 //
 // P2-1e: on each poll the rules run first; the spam filter only gets the
 // messages no rule matched (IRulesEngine.PollProcessed).
@@ -57,6 +58,21 @@ public class RulesThenSpamTests
             Make.Msg("DocuSign", "support@symbiosis1.net", id: "2"));
         Assert.Equal(new[] { "2" }, ev.Messages.Select(m => m.Id));
         Assert.Equal("INBOX", ev.FolderPath);
+    }
+
+    [Theory]
+    [InlineData(true, true, 1)]    // filed: the row can go
+    [InlineData(true, false, 0)]   // the server refused the move: still in the folder
+    [InlineData(false, true, 0)]   // only flagged: still in the folder
+    public async Task Apply_MovedIds_AreOnlyMailThatLeftTheFolder(bool moves, bool serverMoves, int moved)
+    {
+        // FIX-2026-12-30-003: the list drops exactly these rows after a rule runs.
+        var (rules, _, imap) = BuildRules(true, VendorRule(moves));
+        if (!serverMoves) imap.Handlers["MoveToFolderAsync"] = _ => Task.FromResult<Result<bool>>(Result.Fail<bool>("no such folder"));
+        var r = (Result<RuleApplyResult>.Ok)await rules.ApplyAsync(Acct, "INBOX", new[]
+            { Make.Msg("Vendor", "ads@vendor.com", id: "1"), Make.Msg("X", "x@y.com", id: "2") });
+        Assert.Equal(moved == 1 ? new[] { "1" } : Array.Empty<string>(), r.Value.MovedIds);
+        Assert.Equal(1, r.Value.Matched);
     }
 
     [Fact]

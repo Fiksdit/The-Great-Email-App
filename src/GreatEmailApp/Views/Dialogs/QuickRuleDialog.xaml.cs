@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/Views/Dialogs/QuickRuleDialog.xaml.cs
-// Created: 2026-12-21 | Revised: 2026-12-21 | Rev: 1
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-21 | Revised: 2026-12-30 | Rev: 2
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: MovedFromInbox (FIX-2026-12-30-003).
 //
 // Right-click an email → Create rule… (P2-1i). The folder box is pre-filled
 // with a guess: the folder an existing rule files this sender into, else the
@@ -29,6 +30,8 @@ public partial class QuickRuleDialog : Window
     public bool WantsFullEditor { get; private set; }
     /// <summary>One line for the status bar after Create.</summary>
     public string Summary { get; private set; } = "";
+    /// <summary>Ids the new rule just moved out of the Inbox, so the list can drop them.</summary>
+    public IReadOnlyCollection<string> MovedFromInbox { get; private set; } = Array.Empty<string>();
 
     public QuickRuleDialog(Message m, Account account, IEnumerable<string> folderPaths)
     {
@@ -167,7 +170,10 @@ public partial class QuickRuleDialog : Window
             if (await App.Imap.ListMessagesAsync(_account, creds.Password, "INBOX", 500) is Result<List<Message>>.Ok inbox
                 && await App.RulesEngine.ApplyAsync(_account, "INBOX", inbox.Value, CancellationToken.None,
                     ruleFilter: r => r.Id == result.RuleId) is Result<RuleApplyResult>.Ok applied)
+            {
                 Summary += $" Applied to {applied.Value.Matched} email(s) in the Inbox.";
+                MovedFromInbox = applied.Value.MovedIds;
+            }
         }
         DialogResult = true;
     }

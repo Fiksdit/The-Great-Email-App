@@ -33,6 +33,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-30 — The three list bugs
+> "Fix list bugs. Fix the three small list and search bugs; still no release" (picked from the choices offered)
+
+- **Went to:** FIX-2026-12-30-002, -003, -004. Go out with the next release.
+
 ### 2026-12-30 — No Delete on folders like Trash
 > "so certain folders should not have the option to be deleted, like trash, can we remove that option from the right click context menu?"
 

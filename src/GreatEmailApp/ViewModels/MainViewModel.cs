@@ -1,6 +1,9 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 30
+// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 31
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 31: "Search server" works in the all-mail views, and its results aren't replaced by a
+//         background refresh (FIX-2026-12-30-002). Mail filed by Create rule or "Always file
+//         here" leaves the list at once (FIX-2026-12-30-003).
 // Rev 30: all-mail views (P1-23): Unread joins Priority and Flagged, each for all
 //         accounts or one, with counts (MarkViewModel, OpenView).
 // Rev 29: Unread / Flagged / Priority pills also fetch matches older than the newest
@@ -143,6 +146,8 @@ public partial class MainViewModel : ObservableObject
     // tells us to reload the folder (to wipe the cross-folder hits and
     // restore the normal local view).
     private bool _serverSearchActive;
+    // Accounts the last server search couldn't cover, and why.
+    private string _serverSearchProblem = "";
 
     /// <summary>The sidebar's Unread / Priority / Flagged for all accounts together.</summary>
     public IReadOnlyList<MarkViewModel> AllMarkViews { get; } = MarkViewModel.Set(null);
@@ -306,7 +311,12 @@ public partial class MainViewModel : ObservableObject
             ShowAllFlaggedLink = false;
             return;
         }
-        if (_olderLoading && SelectedFolder is not null && !HasSearchText)
+        if (_serverSearchActive && Messages.Count == 0)
+        {
+            ListEmptyText = ("No matches on the server. " + _serverSearchProblem).TrimEnd();
+            ShowAllFlaggedLink = false;
+        }
+        else if (_olderLoading && SelectedFolder is not null && !HasSearchText)
         {
             ListEmptyText = $"Looking for older {Filter.ToLowerInvariant()} messages…";
             ShowAllFlaggedLink = false;
@@ -638,6 +648,7 @@ public partial class MainViewModel : ObservableObject
     {
         var folder = SelectedFolder;
         if (folder is null || string.IsNullOrEmpty(folder.Model.FullPath)) return;
+        if (_serverSearchActive) return; // the list holds search results; clearing the box reloads the folder
 
         var account = Accounts.FirstOrDefault(a => a.Model.Id == folder.Model.AccountId)?.Model;
         if (account is null) return;
@@ -651,13 +662,12 @@ public partial class MainViewModel : ObservableObject
         // round-trip gives plenty of window to click into a different folder;
         // without this check the refresh would clobber the new folder's list
         // with stale data from the folder we started loading.
-        if (!ReferenceEquals(SelectedFolder, folder)) return;
+        if (!ReferenceEquals(SelectedFolder, folder) || _serverSearchActive) return;
 
         // Nothing new since the last look (most polls): leave the list alone, so it
         // doesn't shift under someone reading or scrolling it.
         static string KeyOf(Message m) => $"{m.Id}|{m.Unread}|{m.Flagged}|{m.Priority}";
-        if (!_serverSearchActive
-            && ok.Value.Select(KeyOf).SequenceEqual(Messages.Where(m => !m.OlderMatch).Select(m => KeyOf(m.Model))))
+        if (ok.Value.Select(KeyOf).SequenceEqual(Messages.Where(m => !m.OlderMatch).Select(m => KeyOf(m.Model))))
         {
             CorrectBadge(folder, ok.Value);
             return;
@@ -986,44 +996,65 @@ public partial class MainViewModel : ObservableObject
     /// <summary>
     /// Bound to the "Search server for more results…" link in MailList.
     /// Runs an IMAP SEARCH (FromContains OR SubjectContains) against every
-    /// selectable folder of the currently-viewed account, then replaces
-    /// Messages with the union of those hits. Clearing the search box
+    /// selectable folder of the currently-viewed account (in an all-mail
+    /// view: of its account, or of every account), then replaces Messages
+    /// with the union of those hits. Clearing the search box
     /// reloads the original folder via OnSearchTextChanged.
     /// </summary>
     [RelayCommand]
     private async Task SearchServerAsync()
     {
-        if (string.IsNullOrWhiteSpace(SearchText)) return;
-        if (SelectedFolder is null) return;
-        var account = Accounts.FirstOrDefault(a => a.Model.Id == SelectedFolder.Model.AccountId)?.Model;
-        if (account is null) return;
-        var creds = _creds.Read(account.Id);
-        if (creds is null) return;
+        if (string.IsNullOrWhiteSpace(SearchText) || !HasAccounts) return;
+        var (folder, view) = (SelectedFolder, OpenView);
+        if (folder is null && view is null)
+        {
+            StatusMessage = "Open a folder first, then search the server.";
+            return;
+        }
+        // An all-mail view has no folder: search its account, or all of them (FIX-2026-12-30-002).
+        var only = folder?.Model.AccountId ?? view?.Account?.Id;
+        var scope = Accounts.Where(a => only is null || a.Model.Id == only).Select(a => a.Model).ToList();
+        if (scope.Count == 0) return;
 
         var query = SearchText.Trim();
+        var where = scope.Count == 1 ? scope[0].EmailAddress : "all accounts";
+        bool Moved() => !ReferenceEquals(SelectedFolder, folder) || !ReferenceEquals(OpenView, view);
         IsBusy = true;
-        StatusMessage = $"Searching {account.EmailAddress} for \"{query}\"…";
+        StatusMessage = $"Searching {where} for \"{query}\"…";
 
         try
         {
-            var res = await _imap.SearchAccountAsync(account, creds.Value.Password, query, 200);
-            if (res is Result<System.Collections.Generic.List<Message>>.Ok ok)
+            // §14: 200 per account; the newest 500 of them all are shown.
+            var answers = await Task.WhenAll(scope.Select(async a => (Account: a,
+                Res: _creds.Read(a.Id) is { } c
+                    ? await _imap.SearchAccountAsync(a, c.Password, query, 200)
+                    : Result.Fail<List<Message>>("no saved password on this PC"))));
+            // Another folder or view was opened, or the words changed: these aren't wanted now.
+            if (Moved()) return;
+            if (SearchText.Trim() != query) { StatusMessage = ""; return; }
+
+            var problems = string.Join(" ", answers.Where(x => !x.Res.IsOk)
+                .Select(x => $"{x.Account.EmailAddress} couldn't be searched: {x.Res.AsError}"));
+            if (answers.All(x => !x.Res.IsOk))
             {
-                Messages.Clear();
-                foreach (var m in ok.Value)
-                    Messages.Add(new MessageViewModel(m));
-                MarkGroupTransitions();
-                _serverSearchActive = true;
-                StatusMessage = ok.Value.Count == 0
-                    ? $"No matches on the server for \"{query}\"."
-                    : $"Found {ok.Value.Count} on the server.";
+                StatusMessage = $"Server search failed: {problems}";
+                return;
             }
-            else if (res is Result<System.Collections.Generic.List<Message>>.Fail f)
-            {
-                StatusMessage = $"Server search failed: {f.Error}";
-            }
+            var hits = answers.Select(x => x.Res).OfType<Result<List<Message>>.Ok>().SelectMany(ok => ok.Value);
+            if (scope.Count > 1) hits = hits.OrderByDescending(m => m.SentAt ?? DateTimeOffset.MinValue).Take(500);
+            Func<Message, MessageViewModel> row = view is null ? m => new MessageViewModel(m) : RowsFor(view);
+
+            _serverSearchActive = true;
+            _serverSearchProblem = problems;
+            _flaggedLoading = false; // the view's own "Searching every folder…" is over
+            Messages.Clear();
+            foreach (var m in hits) Messages.Add(row(m));
+            MarkGroupTransitions();
+            StatusMessage = ((Messages.Count == 0
+                ? $"No matches on the server for \"{query}\"."
+                : $"Found {Messages.Count} on the server.") + " " + problems).TrimEnd();
         }
-        finally { IsBusy = false; }
+        finally { if (!Moved()) IsBusy = false; } // a newly opened folder owns IsBusy now
     }
 
     /// <summary>
@@ -1127,15 +1158,10 @@ public partial class MainViewModel : ObservableObject
         bool Is(Message a, Message b) => a.AccountId == b.AccountId && a.FolderId == b.FolderId && a.Id == b.Id;
         var reading = keepSelection && view.Mark == MailMark.Unread && sel is { Unread: false }
             && !list.Any(m => Is(m, sel)) ? sel : null;
-        var emails = Accounts.ToDictionary(a => a.Model.Id, a => a.EmailAddress);
-        MessageViewModel Row(Message m) => new(m)
-        {
-            Origin = FolderLabel(m.FolderId)
-                + (view.Account is null && emails.Count > 1 && emails.TryGetValue(m.AccountId, out var e) ? $" · {e}" : ""),
-        };
+        var row = RowsFor(view);
         Messages.Clear();
-        foreach (var m in list) Messages.Add(Row(m));
-        if (reading is not null) InsertByDate(Row(reading));
+        foreach (var m in list) Messages.Add(row(m));
+        if (reading is not null) InsertByDate(row(reading));
         MarkGroupTransitions();
 
         if (keepSelection && sel is not null)
@@ -1162,6 +1188,17 @@ public partial class MainViewModel : ObservableObject
         UpdateListEmptyState();
     }
 
+    /// <summary>Makes rows that name their folder (and account, when the view covers several).</summary>
+    private Func<Message, MessageViewModel> RowsFor(MarkViewModel view)
+    {
+        var emails = Accounts.ToDictionary(a => a.Model.Id, a => a.EmailAddress);
+        return m => new(m)
+        {
+            Origin = FolderLabel(m.FolderId)
+                + (view.Account is null && emails.Count > 1 && emails.TryGetValue(m.AccountId, out var e) ? $" · {e}" : ""),
+        };
+    }
+
     /// <summary>Put the current counts on every all-mail view in the sidebar.</summary>
     private void UpdateMarkCounts()
     {
@@ -1176,6 +1213,7 @@ public partial class MainViewModel : ObservableObject
         if (OpenView is not { } view || view.Mark != mark) return;
         var firstLoad = _flaggedLoading;
         _flaggedLoading = false;
+        if (_serverSearchActive) return; // the list holds search results; clearing the box reopens the view
         RenderMarkedFromCache(view, keepSelection: !firstLoad);
         var label = view.Name;
         StatusMessage = (Messages.Count == 0 ? $"No {MarkNoun(mark)} messages." : $"{label}: {Messages.Count} messages in {view.Where}.")
@@ -1253,6 +1291,7 @@ public partial class MainViewModel : ObservableObject
             OpenView = null;
             _flaggedLoadCts?.Cancel();
         }
+        _serverSearchActive = false;
         if (SelectedFolder is not null) SelectedFolder.IsSelected = false;
         folder.IsSelected = true;
         SelectedFolder = folder;
@@ -2160,6 +2199,7 @@ public partial class MainViewModel : ObservableObject
             {
                 moved += ok.Value.Matched;
                 errors.AddRange(ok.Value.Errors);
+                DropMovedRows(account.Id, folder, ok.Value.MovedIds);
             }
             else errors.Add(res.AsError ?? "failed");
         }
@@ -2168,6 +2208,22 @@ public partial class MainViewModel : ObservableObject
                         + (errors.Count > 0 ? $" Problems: {string.Join("; ", errors.Distinct().Take(3))}" : "");
         _ = RefreshFolderCountsAsync(account.Id, CancellationToken.None);
         if (SelectedFolder is not null) await RefreshCurrentFolderAsync();
+    }
+
+    /// <summary>
+    /// A rule just moved these out of the folder: take them off the list now, as a move
+    /// by hand does. They stayed until the next refresh (FIX-2026-12-30-003).
+    /// </summary>
+    private void DropMovedRows(string accountId, string folderPath, IReadOnlyCollection<string> ids)
+    {
+        if (ids.Count == 0) return;
+        foreach (var m in Messages.Where(m => m.Model.AccountId == accountId && ids.Contains(m.Model.Id)
+                     && string.Equals(m.Model.FolderId, folderPath, StringComparison.OrdinalIgnoreCase)).ToList())
+            Messages.Remove(m);
+        foreach (var id in ids)
+            if (uint.TryParse(id, out var uid)) _ = App.MessageCache?.RemoveAsync(accountId, folderPath, uid);
+        if (SelectedMessage is not null && !Messages.Contains(SelectedMessage)) SelectedMessage = null;
+        MarkGroupTransitions();
     }
 
     [RelayCommand]
@@ -2239,6 +2295,7 @@ public partial class MainViewModel : ObservableObject
             if (quick.ShowDialog() == true)
             {
                 StatusMessage = quick.Summary;
+                DropMovedRows(account.Model.Id, "INBOX", quick.MovedFromInbox);
                 _ = RefreshFolderCountsAsync(account.Model.Id, CancellationToken.None);
                 return;
             }

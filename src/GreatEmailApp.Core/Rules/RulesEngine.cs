@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Rules/RulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-21 | Rev: 12
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-05-01 | Revised: 2026-12-30 | Rev: 13
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 13: ApplyAsync reports MovedIds (FIX-2026-12-30-003).
 // Rev 12: public Matches(rule, message) for the quick-rule pop-up (P2-1i).
 // Rev 10: every rule action and spam sweep written to ActivityLog.
 // Rev 11: MailMoved after a run that filed mail (sidebar unread counts).
@@ -226,6 +227,7 @@ public sealed class RulesEngine : IRulesEngine
         var errors = new List<string>();
         var handled = new HashSet<string>();
         var movedTo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var movedIds = new HashSet<string>();
 
         foreach (var msg in msgList)
         {
@@ -268,6 +270,7 @@ public sealed class RulesEngine : IRulesEngine
                     if (ran is Result<bool>.Ok) actionsRun++;
                     if (ran is Result<bool>.Ok && action.Type == RuleAction.MoveToFolder && !string.IsNullOrWhiteSpace(action.Value))
                         movedTo.Add(action.Value.Trim());
+                    if (ran is Result<bool>.Ok && action.Type is (RuleAction.MoveToFolder or RuleAction.Delete)) movedIds.Add(msg.Id);
                     // Only new arrivals or a manual run — the per-poll re-scan of
                     // recent inbox mail would otherwise re-fire this every cycle.
                     if (ran is Result<bool>.Ok && action.Type == RuleAction.Flag
@@ -293,7 +296,7 @@ public sealed class RulesEngine : IRulesEngine
             try { MailMoved?.Invoke(this, new MailMovedEvent(account, folderPath, movedTo.ToList())); }
             catch { /* UI handler only */ }
         }
-        return Result.Ok(new RuleApplyResult(msgList.Count, matched, actionsRun, errors) { HandledIds = handled });
+        return Result.Ok(new RuleApplyResult(msgList.Count, matched, actionsRun, errors) { HandledIds = handled, MovedIds = movedIds });
     }
 
     // --------------------------------------------------------------------- //

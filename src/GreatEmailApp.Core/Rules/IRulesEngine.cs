@@ -1,7 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Rules/IRulesEngine.cs
-// Created: 2026-05-01 | Revised: 2026-12-04 | Rev: 6
+// Created: 2026-05-01 | Revised: 2026-12-30 | Rev: 7
+// Rev 7: RuleApplyResult.MovedIds.
 // Rev 6: MailMoved — lets the sidebar refresh unread counts after rules file mail.
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Changed by: Claude Opus 5.6 on behalf of James Reed
 
 using GreatEmailApp.Core.Models;
 using GreatEmailApp.Core.Notifications;
@@ -14,6 +15,10 @@ public sealed record RuleApplyResult(int Considered, int Matched, int ActionsRun
     /// <summary>Ids of messages at least one rule matched (acted on, or already
     /// filed where the rule puts them). The spam filter leaves these alone.</summary>
     public IReadOnlyCollection<string> HandledIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>Ids that really left the folder (filed or sent to Trash), so a list
+    /// showing it can drop those rows.</summary>
+    public IReadOnlyCollection<string> MovedIds { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>Rules moved mail out of <paramref name="SourceFolder"/> into these folders.</summary>

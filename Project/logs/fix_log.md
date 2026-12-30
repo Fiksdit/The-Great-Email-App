@@ -4,6 +4,73 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-30-004 — Scroll handle shrank to 8 px in long lists
+**Area:** Scrollbars / Themes/Controls.xaml, ScrollThumb
+**Status:** ✅ Fixed, not released; measured with 5,000 rows: 8 px before, 40 px after, still reaches the end
+**Priority:** P3
+
+**Root cause**
+- WPF's Track shrinks the handle in proportion to the list, down to half of the system arrow-button height (17 px → 8 px). The all-unread view can hold thousands of rows.
+
+**Tried**
+- Ruled out before coding: MinHeight on the handle (Track ignores it) and a bigger arrow-button height for the whole scrollbar (the arrow buttons would grow too).
+
+**Fix**
+- ScrollThumb.MinLength (attached property, 40 in the shared ScrollBar style) puts the larger value on the Track only. The rest of the bar looks the same. Applies to every vertical scrollbar in the app; emails are drawn by WebView2 and aren't affected.
+
+**Files changed**
+- src/GreatEmailApp/Controls/ScrollThumb.cs (new), Themes/Controls.xaml (Rev 4)
+
+**Rulebook:** none
+
+---
+
+## FIX-2026-12-30-003 — Mail filed by a new rule stayed in the list until Refresh
+**Area:** MainViewModel.CreateRuleFromMessage, ApplyFilingAsync / RulesEngine.ApplyAsync
+**Status:** ✅ Fixed, not released; checked with the real pop-up and made-up accounts
+**Priority:** P3
+
+**Root cause**
+- Create rule only refreshed the badges after filing. "Always file here" reloaded the open folder, but not an all-mail view, which has no folder.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- RuleApplyResult.MovedIds lists the emails that really left the folder (a refused move isn't in it). Both paths drop exactly those rows, and their cache entries, at once (DropMovedRows).
+
+**Files changed**
+- src/GreatEmailApp.Core/Rules/RulesEngine.cs (Rev 13), IRulesEngine.cs (Rev 7)
+- src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 31), Views/Dialogs/QuickRuleDialog.xaml.cs (Rev 2)
+- tests/GreatEmailApp.Tests/RulesThenSpamTests.cs (Rev 3)
+
+**Rulebook:** §8 KI-9 found on the way
+
+---
+
+## FIX-2026-12-30-002 — "Search server" did nothing in the all-mail views (KI-8)
+**Area:** MainViewModel.SearchServerAsync
+**Status:** ✅ Fixed, not released; checked with made-up accounts, not on real mail
+**Priority:** P3
+
+**Root cause**
+- The search took its account from the selected folder. The all-mail views have none, so it returned silently.
+- Found on the way: a new-mail check while the Inbox was open replaced the search results with the Inbox.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- An all-mail view searches its account, or every account together (200 each, newest 500 shown). Rows name their folder and account. An account that can't be searched is named.
+- Background refreshes leave search results alone until the search box is cleared or another folder is opened. Results that arrive after moving elsewhere are dropped.
+
+**Files changed**
+- src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 31)
+
+**Rulebook:** §8 KI-8 closed, KI-9 added
+
+---
+
 ## FIX-2026-12-30-001 — Retraining would learn Needs Reviewed and Not Spam as spam (KI-5)
 **Area:** Spam / SpamFilterEngine.TrainingKind
 **Status:** ✅ Fixed; covered by unit tests. Not released yet; not run against the real mailboxes

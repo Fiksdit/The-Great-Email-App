@@ -38,6 +38,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 21 | All Spam › Needs Reviewed | Go through the 174 emails set aside on 12/21 (164 in jreed@, 10 in james@). Press **Not spam** on real ones, delete the rest | The folder is empty | spam cleanup 2026-12-21 | 2026-12-21 |
 | 22 | Spam checks for cold pitches | After a few days of mail, look at the Inbox and All Spam › TGEA | Fewer loan and follower pitches in the Inbox, and no real mail in TGEA | FIX-2026-12-22-001, -002 | 2026-12-22 |
 | 23 | Mark as spam on the first click | Use Mark as spam and moves as usual | The email leaves the first time. If one stays, the status bar names it; say so, and roughly when | FIX-2026-12-22-004 | 2026-12-22 |
+| 24 | List and menu fixes (needs the release after v0.19.0) | 1) Open Unread for all accounts, type a word in the list's search box, click **Search server for more results**. 2) Right-click an Inbox email › Create rule…, file its sender. 3) Scroll a long list. 4) Right-click Trash | 1) Results from every account, each with its folder; clearing the box brings the list back. 2) The filed emails leave the list at once. 3) The scroll handle is easy to grab. 4) No Rename or Delete | FIX-2026-12-30-002, -003, -004; P1-24 | 2026-12-30 |
 
 ---
 
