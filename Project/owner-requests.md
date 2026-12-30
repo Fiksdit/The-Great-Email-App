@@ -21,6 +21,9 @@ These apply on every PC. If Claude's memory on a PC says something different, th
 8. **Do mid-task requests in the same session.** Don't offer to start a new session for something James raises while work is going on ("why would we start a new session to fix what is displaying wrong in our app?", 2026-12-04).
 9. **Let the app's own filter decide what is spam.** For a spam clean-up, run the real filter and move what it flags; don't hand-pick messages ("just let the filter do its job", 2026-12-04).
 10. **Close, rebuild and reopen the app yourself; never ask James to.** Start it through Windows (computer use, the Start-menu app), not from Claude's shell, which runs it in Claude's private AppData copy ("it just wastes time when I step away to find out it is not done", 2026-12-21).
+11. **Icons with tooltips over words** where space is tight (2026-12-23).
+12. **Rules only need to run on one PC.** IMAP shows the result everywhere; don't ask for a build just to get rules onto another PC (2026-12-21).
+13. **A release doesn't need signing** to go on GitHub (2026-12-22).
 
 Add a line when James states a new preference; change one only when James changes it.
 
@@ -47,6 +50,11 @@ Add a line when James states a new preference; change one only when James change
 
 - **Went to:** FIX-2026-12-23-001.
 
+### 2026-12-23 — Publish
+> "Publish it"
+
+- **Went to:** v0.19.0, published 2026-12-23 (`94b359b`).
+
 ### 2026-12-22 — Mark as spam sometimes needs a second click
 > "sometimes when i click mark as spam the message stays in the inbox or folder, and I have to click it again to get it to move"
 
@@ -56,6 +64,25 @@ Add a line when James states a new preference; change one only when James change
 > "it appears i can show flagged messages in the message view list, but not priority messages, also, federated is showing a "1" badge yet no unread or flagged messages show when i click on the filters"
 
 - **Went to:** FIX-2026-12-22-003.
+
+### 2026-12-22 — Push the changes out; missed spam; Daily Reports folder (added at EOD)
+> "if all of the changes are live, lets push the changes out so we can pull the updates on all the devices"
+
+> "look through and see what spam is missed so far this morning" → "Yes, add them"
+
+> "the report should have its own folder and rule to move the report there" → "Fix it"
+
+- **Went to:** v0.18.0; FIX-2026-12-22-001 (26 old pitches moved to All Spam); Daily Reports rule and Fiksd IT Business › Daily Emails (59 reports filed); FIX-2026-12-22-002.
+
+### 2026-12-21 — Samsara (added at EOD)
+> "samsara itself is not an important email to me, as it was required i sign up to them for some work i performed for federated, just as an fyi"
+
+- **Went to:** noted. Don't make Samsara mail priority.
+
+### 2026-12-21 — Padding issues (added at EOD)
+> "i am still seeing padding issues and running through the items, to see what else we can fix before rolling this out"
+
+- **Went to:** FIX-2026-12-21-006.
 
 ### 2026-12-21 — Learn as you go: also file existing mail
 > "i created a folder called business ideas, and moved 2 emails there and the suggestion worked great, only issue i see is it creates the rule, but does not offer to run the rule on existing items either in the inbox or on the whole account"
@@ -81,7 +108,7 @@ Add a line when James states a new preference; change one only when James change
 
 > "I also want to see if we can create an automatic system for the user to create rules to move items to folders, so it might be a good time to try and build that, as that is one of the most tedious parts of email setting up all the "rules" to get everything sorted into folders."
 
-- **Went to:** cleanup done 2026-12-21 (174 to All Spam › Needs Reviewed, 802 to Trash, all 9 spam folders emptied). Automatic rules: design proposed, waiting on James.
+- **Went to:** cleanup done 2026-12-21 (174 to All Spam › Needs Reviewed, 802 to Trash, all 9 spam folders emptied). Automatic rules: built, roadmap P2-1h, v0.18.0.
 
 ### 2026-12-21 — Rules mark priority, not flag; Mara and other Federated folders; spam review
 > "nothing should be flagged with a rule, only marked priority, so those all still need changed, Then we need to do our normal analysis of the spam emails, as there were a few that were still getting through this morning, and set Mara as a priority flag, with the others."
@@ -92,6 +119,7 @@ Add a line when James states a new preference; change one only when James change
 
 - **Meaning:** Priority = look at it now (e.g. a past-due notice). Flagged = review at some point, not urgent (e.g. Amazon/eBay orders, bank statements). For now no rule plain-flags.
 - **Went to:** the 4 flag rules (Travis Malone, Cheryl Buist, Required Action, Missouri DOR) switched to Mark priority. The 11/27 switch (FIX-2026-11-27-003) had been undone by sync because UpdatedAt wasn't bumped. Rules list gets Move up / Move down, and sync keeps a rule's position.
+- Follow-up: folders made for Mara (14 emails moved) and Helpdesk / Quickbase (1,079 moved), the only two Federated senders with 5+ in 2 months and no folder. James: the catch-all is for people who send 1 or 2 emails.
 
 ### 2026-12-18 — Easier splitters; Appearance choices before Pam's design pass
 > "the drag to resize the account, list and preview windows has a very narrow "grab" area ... can we make it so it has a larger space to grab"

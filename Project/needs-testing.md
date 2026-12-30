@@ -1,6 +1,6 @@
 # Needs James — tests and answers
 
-**Updated:** 2026-12-18 (EOD for the 2026-12-16/17 session on Nitro)
+**Updated:** 2026-12-30 (EOD for the 2026-12-21 to 12-23 session on Nitro)
 
 The one list of finished work that only James can check or do, and questions only James can answer. Passing automated tests doesn't take an item off this list.
 
@@ -17,7 +17,7 @@ The one list of finished work that only James can check or do, and questions onl
 
 | # | What | Do this | It's right if | Ref | Since |
 |---|------|---------|---------------|-----|-------|
-| 1 | Both PCs on v0.14.0 or later | Settings › About on each PC (v0.14.0 came out 2026-12-04) | Both show 0.14.0 or later. An older version drops the signature settings when it syncs | v0.14.0 | 2026-12-03 |
+| 1 | Every PC on v0.19.0 | On each PC except Nitro: Settings › About › Check for updates › Download & install. (Nitro runs its own build of the same code) | Each shows 0.19.0. The in-app update to this version has not been tried yet. Older than 0.14.0 drops the signature settings when it syncs | v0.19.0 | 2026-12-03 |
 | 2 | Signatures | Add one in Settings › Accounts, start a new email, then reply to one | It shows in the new email, and above the quoted text in the reply | v0.14.0 | 2026-12-03 |
 | 3 | Spam stats and Sent list | After a day of mail, open Settings › Spam stats, then the Sent folder | The numbers look reasonable, and Sent rows show "To:" and the recipient | v0.14.0 | 2026-12-03 |
 | 4 | Changes made after v0.14.0 | On v0.15.0 or later, try: a message with dark text in dark mode, dragging a message to a folder, Mark all as read, and sending a message. (Unread counts after rules move mail: **passed 2026-12-04**, Cheryl Buist folder) | Dark text is readable, the drag moves the message, the counts match, and sent mail lands in the same Sent folder Outlook uses | FIX-2026-12-04-001, -002, -003; FIX-2026-12-17-001 | 2026-12-04 |
@@ -34,6 +34,10 @@ The one list of finished work that only James can check or do, and questions onl
 | 17 | Automatic rules (Learn from my folders, learn as you go) | Settings › Rules › **Learn from my folders…**: untick anything wrong, Add rules. Then in the Inbox, drag two emails from the same sender (one with no rule) into the same folder | The list makes sense (each sender → the folder you'd pick); after Add, those senders' Inbox mail moves; the second drag shows "Always file its mail there?" and Yes adds it to that folder's rule (right-click the folder › Senders filed here) | P2-1h | 2026-12-21 |
 | 18 | Right-click › Create rule… | Right-click a few emails › Create rule…: try a sender move (folder guessed?), a subject rule on a Daily Report or an FSS invoice notice, and priority on a person | The folder guess is right or empty; the rule shows in Settings › Rules (subject/priority rules sit above any catch-all); "also apply" files the matching Inbox mail; the next day's email follows the rule | P2-1i | 2026-12-21 |
 | 19 | Refresh and Empty Trash | Click Home › Refresh (or F5). Later, put a folder inside Trash and right-click Trash › Empty folder | Refresh ends with "Refreshed at … up to date" and new mail/folders from the phone show; the Empty warning names the folder inside Trash, and Trash's ▸ disappears as soon as it says Emptied | P1-21, FIX-2026-12-21-004, -005 | 2026-12-21 |
+| 20 | All-mail lists and icons | At the top of the sidebar click Unread, then Priority, then Flagged; then the small icons under one account. Hover the icons above the email list | Each list shows the emails its count promises, each with its folder; nothing opens by itself; the tooltips name each icon. (Checked here: counts and Unread. **Not clicked through: Priority and Flagged**) | P1-23 | 2026-12-23 |
+| 21 | All Spam › Needs Reviewed | Go through the 174 emails set aside on 12/21 (164 in jreed@, 10 in james@). Press **Not spam** on real ones, delete the rest | The folder is empty | spam cleanup 2026-12-21 | 2026-12-21 |
+| 22 | Spam checks for cold pitches | After a few days of mail, look at the Inbox and All Spam › TGEA | Fewer loan and follower pitches in the Inbox, and no real mail in TGEA | FIX-2026-12-22-001, -002 | 2026-12-22 |
+| 23 | Mark as spam on the first click | Use Mark as spam and moves as usual | The email leaves the first time. If one stays, the status bar names it; say so, and roughly when | FIX-2026-12-22-004 | 2026-12-22 |
 
 ---
 

@@ -1,5 +1,5 @@
 # The Great Email App — DEVELOPMENT RULEBOOK
-**Version:** 1.0 · Revision 10
+**Version:** 1.0 · Revision 11
 **Updated:** 2026-12-30
 **Stack:** WPF + .NET 8 (C#) + MailKit (IMAP/SMTP) + SQLite (local cache) + Firebase (Auth + Firestore for settings sync)
 **Authority:** Mandatory for All AI + Human Contributors
@@ -292,6 +292,8 @@ passphrase is unrecoverable — the user re-enters IMAP passwords manually.
 | KI-4 | P3 | `contacts.json` (~300 KB, 963 contacts) rides inside the synced Firestore settings doc (1 MB doc limit). | Watch — move contacts to their own doc before it grows past ~600 KB |
 | KI-5 | P3 | The learning filter treats every folder with "spam" in its path as spam examples (`SpamFilterEngine.TrainingKind`), so `All Spam/Not Spam` would be learned as spam. Found 2026-12-17 by reading the code. | ✅ Fixed 2026-12-30 — training skips Not Spam and Needs Reviewed (FIX-2026-12-30-001) |
 | KI-6 | P3 | `INBOX.spam` and `All Spam/*` also hold good mail that other mail programs junked (28 NWIDA, 7 Valor found 2026-12-17). The learning filter trains on it as spam. | Open — those 35 were refiled and the filter retrained; trusted senders are never caught. Consider training only on `All Spam/TGEA` plus the owner's own Mark as spam |
+| KI-7 | P3 | About 1 in 150 connections to mail.fiksdit.com:993 never answers. Cause unknown (InMotion or the network between). | Mitigated 2026-12-22: `ServerDialer` dials again (FIX-2026-12-22-004). Look for `CONN` lines in `activity.log` |
+| KI-8 | P3 | "Search server for more results" does nothing in the all-mail Unread / Priority / Flagged views, because no folder is selected. | Open: hide it there, or search every folder |
 
 ---
 
@@ -547,3 +549,7 @@ Any deviation from §18 needs an entry in the Decision Log of `roadmap.md` plus 
 | 2026-12-04 | Make background mail work traceable | When mail "takes minutes" to land, the server headers (`Received`, IMAP INTERNALDATE) show delivery time; the rest is client-side. `ActivityLog` (`logs/activity.log`) records each poll and rule action with timings — read it before guessing. A move keeps the original INTERNALDATE, so the server alone can't say when a rule acted. |
 | 2026-12-17 | Claude desktop sees a sandboxed AppData | Commands run from the Claude desktop app can read and write a private copy of `%LOCALAPPDATA%\GreatEmailApp` (`%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\GreatEmailApp`), which hides the app's real file of the same name. A stale copy there made a healthy `cache.db` look corrupt. Check that path before trusting or "repairing" any app-state file, and change app settings through the app's own UI. |
 | 2026-12-17 | Who moved this email? | The host's spam filters are off. `INBOX.spam` is filled by the owner's other mail programs (Outlook, iPhone); this app's catches go to `All Spam/TGEA`. To see when a message was put in its current folder, fetch IMAP `SAVEDATE` and compare it with `INTERNALDATE` (Dovecot answers it even though it isn't in the capability list), then check `activity.log` for this app's part. |
+| 2026-12-23 | Launch the app through Windows | Started from the Claude desktop shell, the app saves rules and settings to Claude's private AppData copy. Start it with computer use `open_application` (the Start menu entry) and confirm `logs/activity.log` in the real folder moves. |
+| 2026-12-23 | Edited rules need UpdatedAt | Changing a rule without bumping `UpdatedAt` lets sync put the older cloud copy back (the 11/27 priority switch was undone this way, FIX-2026-12-21-001). Edit rules through the app. |
+| 2026-12-23 | Show the mail, don't explain the gap | The list holds only the newest 200 messages, so a filter over it can miss matches the badge counts. Ask the server for the matches; a message saying they are "older than those listed" was the wrong fix (FIX-2026-12-23-001). |
+| 2026-12-23 | Skip refreshes that change nothing | Rebuilding a virtualized list on every poll makes it drift a few pixels. Compare first and leave the list alone when nothing changed (P1-23). |
