@@ -37,7 +37,7 @@ Add a line when James states a new preference; change one only when James change
 > "we could build a calendar functionality into the app itself, as this is for more than just me, and this is so my workers too can sync their gmail accounts, and perhaps for a future piece I can add items to their calendars or reminders to their calendars [...] let's first see if we can even get Google Calendar in there. And then we can always expand [...] But first, let me start by adding my Gmail."
 
 - **Order:** 1) James adds his Gmail. 2) Prove the app can read and add Google Calendar events. 3) Expand; workers' calendars later.
-- **Went to:** roadmap P2-15.
+- **Went to:** roadmap P2-18.
 
 ### 2026-12-30 — Hide spam too, then release v0.19.2
 > "Hide spam too, release / Also keep spam out of the Inbox list until it's checked, then publish"
