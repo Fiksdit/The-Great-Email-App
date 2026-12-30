@@ -63,8 +63,12 @@ people on its test-user list can sign in. Up to 100 test users are allowed.
 3. Under **Test users → Add users**, enter the tester's Gmail address → Save.
 
 What the tester will see:
-- A **"Google hasn't verified this app"** page. Click **Advanced → Go to The Great Email App
-  (unsafe)**, then allow mail access. That warning is expected for test users.
+- A **"Google hasn't verified this app"** page. Click **Advanced** if the link isn't showing, then
+  **Go to project-750393303372 (unsafe)**. Google shows the project number, not "The Great Email
+  App" (seen 2026-12-30), and names the support email as the developer.
+- Then **"project-750393303372 wants additional access to your Google Account"**, listing "Read,
+  compose, send, and permanently delete all your email from Gmail". Scroll down and allow it. The
+  app needs this to read, send, move and delete mail. Both warnings are expected for test users.
 - While the app's publishing status is **Testing**, Google may end the sign-in after **7 days**;
   the sidebar then shows "Sign in again" under the account and one click fixes it.
 

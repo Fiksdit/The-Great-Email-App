@@ -62,3 +62,6 @@ dist/
 # on first run. ~10 MB NuGet package; cached locally to skip the network
 # round-trip on subsequent signs. Not part of the source tree.
 scripts/trusted-signing-dlib/
+
+# Screenshots with personal details: this PC only
+Project/sessions/images/
