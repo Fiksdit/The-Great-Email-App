@@ -4,9 +4,65 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-31-002 — Customer email and GitHub notices went to spam
+**Area:** Spam filter / SpamFilter, SpamFilterEngine
+**Status:** ✅ Fixed 2026-12-31, v0.20.0; unit tests, and replayed on 12,710 real messages (read-only)
+**Priority:** P2 (real mail lost in All Spam › TGEA)
+
+**Symptom**
+- The 2026-12-31 spam scan found a repair customer's follow-up from Gmail in info@'s TGEA (learned score 27, nothing else against it), and two GitHub issue notices caught as "fake Re:".
+
+**Root cause**
+- The learning filter knows few customer emails: customers write to the Inbox, which training skips (KI-6). Everyday words ("afternoon", "brought", "couple weeks") are common in pitches, so they add up.
+- GitHub threads point only at GitHub's own message ids and carry the commenter's name, so they fail both the reply check and the name check (40 + 35).
+
+**Tried**
+- Nothing failed.
+
+**Fix**
+- SpamFilter.IsOwnDeviceMail: a personal mailbox (Gmail, Hotmail...) writing about "my phone / laptop / Switch...". The learning filter doesn't judge those; keywords and the blocked list still do. Replay: 3 customer emails released, no spam released.
+- github.com is exempt from both checks.
+
+**Files changed**
+- src/GreatEmailApp.Core/Spam/SpamFilter.cs (Rev 7), SpamFilterEngine.cs (Rev 15), tests SpamScanTests.cs (new)
+
+**Rulebook:** none
+
+---
+
+## FIX-2026-12-31-001 — Pitches and mailbox phishing just under the spam limits
+**Area:** Spam filter / SpamFilter, SpamFilterEngine
+**Status:** ✅ Fixed 2026-12-31, v0.20.0; unit tests, and replayed on 12,710 real messages (read-only): 18 more caught, all pitches or bulk ads
+**Priority:** P2
+
+**Symptom**
+- Emails the owner marked by hand since 12/22 scored just under both limits, for example 40 of 70 on the checks and 12.6 of 16 on the learning filter. "Password Expiry Notice" from "fiksdit.com" at another domain scored 0.
+
+**Root cause**
+- The two layers never added up.
+- An added Gmail account made gmail.com one of the user's "own domains", so the fake "Re:", unsigned and pitch-word checks skipped every Gmail sender, and the learning filter ignored gmail.com as a clue. Same for Hotmail.
+- The name check matched "fiksdit.com" to stroelife.com on the word "com".
+
+**Tried**
+- Lower learning limit at 10 instead of 12: also took an Ingram Micro invitation. Kept 12.
+- Account words plus the own domain in the subject: left out, real cPanel notices look the same.
+
+**Fix**
+- LearnedBar: three quarters of the learning limit when the checks already give 35 or more.
+- OwnDomains leaves out shared mail providers.
+- New checks: the user's own domain as the sender name from another address (80, decisive); "Hi ," with the name missing (40, supporting). com/net/org/www no longer count as name words.
+
+**Files changed**
+- src/GreatEmailApp.Core/Spam/SpamFilter.cs (Rev 7), SpamFilterEngine.cs (Rev 15)
+- tests SpamScanTests.cs (new), ActivityLogTests.cs (Rev 2: runs alone; it failed about 1 run in 5 when other tests wrote to the shared log)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-30-011 — "Today" hidden above the calendar panel's day list
 **Area:** Calendar panel / CalendarPanel
-**Status:** ✅ Fixed 2026-12-30, not released; checked in the real window (the same check fails on the old code)
+**Status:** ✅ Fixed 2026-12-30, v0.20.0; checked in the real window (the same check fails on the old code)
 **Priority:** P3
 
 **Root cause**

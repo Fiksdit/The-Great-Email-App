@@ -1,5 +1,5 @@
 # The Great Email App — Master Roadmap
-**Created:** 2026-04-29 | **Updated:** 2026-12-30
+**Created:** 2026-04-29 | **Updated:** 2026-12-31
 **Stack:** WPF + .NET 8 (C#) + MailKit + SQLite + Firebase
 **Owner:** James Reed (coolman0804@outlook.com)
 **Vision:** A clean, fast, native-Windows IMAP email client with Outlook's familiar ribbon UX, dark/light theming, and Firebase-backed settings sync across multiple PCs.
@@ -125,7 +125,7 @@ Core email workflow that makes the app actually usable.
 | P2-15 | Account import from existing Outlook profile | 📋 PLANNED | Read HKCU registry under Office/Outlook/Profiles, pre-fill IMAP/SMTP. Big "wow" for migrators. |
 | P2-16 | **Aggressive local message cache** | 📋 PLANNED | Pull as much from IMAP as the server allows (envelopes always; bodies on first open or background) and store locally in SQLite for **offline + searchable forever**. Disk usage is not a constraint by design — see vision statement. Cache is keyed `(accountId, folder, uid)`; survives folder rename via UIDVALIDITY tracking. |
 | P2-17 | **Data cleanup / retention controls** | 📋 PLANNED | Settings → Storage panel: per-account "Keep messages from the last [N] years / months / forever," "Clear cached bodies older than X" (envelopes/index entries kept), "Drop folder X from cache." Index re-builds on demand. Default = keep everything. |
-| P2-18 | **Google Calendar** | 🔨 Side panel built 2026-12-30, not released; owner tested it on the real Google Calendar the same day (dev build): all working, phone alert included; the app's own pop-up still to confirm | **Owner ask (2026-12-30)**, for him and his workers. Changes the original "no calendar" vision. Step 1, done: with the app's own Google client, a test program listed 7 calendars, read the next 7 days and added an event. Calendar API is on in `tgea-9a34a`; permissions `calendar.events` and `calendar.calendarlist.readonly`. The test asked for them on their own and saved nothing, so the app must ask again and keep the sign-in. Step 2, built (owner picked a side panel over a full calendar page): Home › Calendar. Unfinished reminders from the last 30 days, today and the next 7 days; add, move, tick off; right-click an email › Remind me about this…. Main calendar only. Meetings with other people are view-only. Done puts a ✓ before the title in Google; nothing is ever deleted. Its own sign-in (`calendar.events`, `mail-tokens/googlecalendar.dat`), per PC, separate from Gmail. `GoogleCalendarService`, `CalendarAgenda`, `CalendarViewModel`. The app shows its own pop-up when a timed reminder is due (owner yes, 2026-12-30: Google's need its calendar open in a browser): bottom right, stays until answered, Done / Again in 10 minutes, up to 24 h late, while the app runs; on/off in the panel's ⋯ menu, per PC. Not for meetings or all-day items. `CalendarAlerts`, `CalendarPopups`, `ReminderWindow`. Later: add events and reminders to workers' calendars, which each worker has to allow. Limits: Google test users only until the app is verified, and sign-ins may expire after 7 days while in Testing. |
+| P2-18 | **Google Calendar** | ✅ Side panel and pop-ups shipped 2026-12-31 (v0.20.0); owner tested both on the real Google Calendar. Workers' calendars later | **Owner ask (2026-12-30)**, for him and his workers. Changes the original "no calendar" vision. Step 1, done: with the app's own Google client, a test program listed 7 calendars, read the next 7 days and added an event. Calendar API is on in `tgea-9a34a`; permissions `calendar.events` and `calendar.calendarlist.readonly`. The test asked for them on their own and saved nothing, so the app must ask again and keep the sign-in. Step 2, built (owner picked a side panel over a full calendar page): Home › Calendar. Unfinished reminders from the last 30 days, today and the next 7 days; add, move, tick off; right-click an email › Remind me about this…. Main calendar only. Meetings with other people are view-only. Done puts a ✓ before the title in Google; nothing is ever deleted. Its own sign-in (`calendar.events`, `mail-tokens/googlecalendar.dat`), per PC, separate from Gmail. `GoogleCalendarService`, `CalendarAgenda`, `CalendarViewModel`. The app shows its own pop-up when a timed reminder is due (owner yes, 2026-12-30: Google's need its calendar open in a browser): bottom right, stays until answered, Done / Again in 10 minutes, up to 24 h late, while the app runs; on/off in the panel's ⋯ menu, per PC. Not for meetings or all-day items. `CalendarAlerts`, `CalendarPopups`, `ReminderWindow`. Later: add events and reminders to workers' calendars, which each worker has to allow. Limits: Google test users only until the app is verified, and sign-ins may expire after 7 days while in Testing. |
 
 ### Technical Debt
 | ID | Item | Status | Notes |
@@ -266,6 +266,17 @@ Compose, search, notifications, HTML rendering.
 Customer-readable release notes. Newest first. Surfaced in **Settings → About → What's new** and on the GitHub Releases page. Internal `FIX-YYYY-MM-DD-NNN` IDs map to entries in `Project/logs/fix_log.md` for engineering context — this section is the user-friendly view.
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
+
+### v0.20.0 — 2026-12-31
+**What's new**
+- **Google Calendar beside your mail.** Home › Calendar shows unfinished reminders, today and the next 7 days. Add, move and tick off reminders; changes show in Google Calendar too.
+- **Reminder pop-ups.** When a reminder is due, a small window shows at the bottom right until you press Done or Again in 10 minutes. The app has to be running.
+- **Remind me about this…** Right-click an email to come back to it later.
+
+**Fixed**
+- The spam filter catches more sales pitches, and fake "password expired" emails that pose as your own company.
+- Emails from customers asking about their own phone or computer, and GitHub notices, are less likely to go to spam.
+- Adding a Gmail or Hotmail account no longer makes the spam filter easier on everyone who uses Gmail or Hotmail.
 
 ### v0.19.2 — 2026-12-30
 **What's new**
@@ -475,6 +486,8 @@ Internal milestone log — feature ships rolled into the master roadmap. The cus
 
 | ID | Feature | Shipped | Notes |
 |----|---------|---------|-------|
+| P2-18 | Google Calendar side panel, reminder pop-ups, Remind me about this | 2026-12-31 (v0.20.0) | `8758a03`, `9cfbd94`, `40be5c5`. |
+| P1-16 (scan) | Two near-misses add up, own-domain phishing, "Hi ,", shared providers never "own", customers' own-device mail and GitHub spared | 2026-12-31 (v0.20.0) | FIX-2026-12-31-001, -002. |
 | — | Emails no longer blank behind a stuck picture; open folders follow new mail; filed mail and spam stay out of the Inbox list; full-screen drag | 2026-12-30 (v0.19.2) | FIX-2026-12-30-006 to -010. `a0d908b`. |
 | P1-24 | No Delete or Rename on special folders | 2026-12-30 (v0.19.1) | `4499689`. |
 | — | Spam training skips review folders; server search in all-mail views; filed rows drop at once; 40 px scroll handle; Create rule runs the right rule | 2026-12-30 (v0.19.1) | FIX-2026-12-30-001 to -005. `feb49bf`, `eb26905`. |

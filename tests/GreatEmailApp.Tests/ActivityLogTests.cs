@@ -1,6 +1,8 @@
 // FILE: tests/GreatEmailApp.Tests/ActivityLogTests.cs
-// Created: 2026-12-04 | Revised: 2026-12-04 | Rev: 1
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-12-04 | Revised: 2026-12-31 | Rev: 2
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 2: runs alone. The log folder is shared, so tests running at the same time
+// wrote to it or locked it, and these failed now and then.
 //
 // ActivityLog: one line per entry, rolls over at MaxBytes, rule actions logged.
 
@@ -18,6 +20,9 @@ internal static class TestLogSetup
     internal static void Init() =>
         ActivityLog.Folder = Path.Combine(Path.GetTempPath(), "tgea-test-logs");
 }
+
+[CollectionDefinition("ActivityLog", DisableParallelization = true)]
+public class ActivityLogCollection { }
 
 [Collection("ActivityLog")]
 public class ActivityLogTests : IDisposable

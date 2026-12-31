@@ -33,6 +33,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2026-12-31 — Scan the spam filter, then publish
+> "alerts worked today too, so calendar seems to be working. go ahead and publish the changes after doing another scan of the spam filter and making any fixes necessary"
+
+- **Went to:** FIX-2026-12-31-001, -002; v0.20.0 with the calendar (P2-18).
+
 ### 2026-12-30 — No personal email shown, before the app goes to more people
 > "it's not important right now with just my 2 or 3 employees testing the app. But, later, if I want to share the app with more people, I would definitely not want my personal email address shared with everybody. So make sure that's changed before we publish it to more people."
 

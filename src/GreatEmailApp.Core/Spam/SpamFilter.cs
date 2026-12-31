@@ -1,6 +1,11 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilter.cs
-// Created: 2026-05-15 | Revised: 2026-12-22 | Rev: 6
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-05-15 | Revised: 2026-12-31 | Rev: 7
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 7: a sender name that claims the user's own domain from another address is
+// decisive; "Hi ," (a mass mail with the name missing) supports; ".com" in a
+// sender name no longer counts as matching the address (FIX-2026-12-31-001).
+// GitHub threads aren't fake replies, and IsOwnDeviceMail spots a customer
+// writing about their own device (FIX-2026-12-31-002).
 // Rev 6: cold-pitch checks (FIX-2026-12-22-001): unsigned mail from an unknown
 // company, a fake "Re:" with no reply headers, and loan / follower pitch words.
 // Each is supporting (40); two together reach the default threshold.
@@ -61,6 +66,10 @@ public sealed class SpamFilter : ISpamFilter
     private const int FakeReply               = 40;  // "Re:" with no In-Reply-To/References: 8 good (5 eBay / own domain)
     private const int PitchWordsSubject       = 40;  // "followers", "line of credit", "funding"...
     private const int PitchWordsPreview       = 25;
+
+    // Added 2026-12-31 (FIX-2026-12-31-001), measured on 12,710 messages.
+    private const int OwnDomainImpersonation  = 80;  // "fiksdit.com" at stroelife.com: 3 spam / 0 good
+    private const int BlankGreeting           = 40;  // "Hi , ...": 11 spam / 0 good from unknown companies
 
     /// <summary>The reason text the name check adds; the engine looks for this prefix.</summary>
     public const string NameMismatchReasonPrefix = "Sender name doesn't match the address";
@@ -220,6 +229,15 @@ public sealed class SpamFilter : ISpamFilter
                 reasons.Add($"{NameMismatchReasonPrefix} (\"{senderName}\" at {domain})");
             }
 
+            // 4i'. The display name is the user's own domain, from an address
+            // somewhere else ("fiksdit.com" <edna@stroelife.com>, "Password
+            // Expiry Notice"): phishing for the mailbox password. Decisive.
+            if (ClaimsOwnDomain(senderName, senderEmail, context) is { } ownDomain)
+            {
+                score += OwnDomainImpersonation;
+                reasons.Add($"Sender name claims {ownDomain}, but the address is at {SenderDomain(senderEmail)}");
+            }
+
             // 4j. Greets the user by an address local part that isn't their
             // name ("Hi jreed" — buyers of scraped address lists). Names the
             // user really signs with (from Sent mail) don't count.
@@ -257,8 +275,9 @@ public sealed class SpamFilter : ISpamFilter
             }
 
             // 4m. "Re:" on a message that isn't a reply to anything.
-            // eBay member messages do this legitimately.
-            if (message.IsReply == false && ReplyPrefix.IsMatch(subject) && !IsEbayMember(senderEmail))
+            // eBay member messages and GitHub threads do this legitimately.
+            if (message.IsReply == false && ReplyPrefix.IsMatch(subject) && !IsEbayMember(senderEmail)
+                && !AtDomain(SenderDomain(senderEmail), GitHubDomains))
             {
                 score += FakeReply;
                 reasons.Add("Subject says \"Re:\" but it isn't a reply to anything");
@@ -274,6 +293,14 @@ public sealed class SpamFilter : ISpamFilter
             {
                 score += PitchWordsPreview;
                 reasons.Add($"Preview pitches \"{pp.Value}\"");
+            }
+
+            // 4o. "Hi , our CEO asked me..." — a mass mail whose name field came
+            // out empty. People who write by hand don't do this.
+            if (BlankGreetingStart.IsMatch(preview))
+            {
+                score += BlankGreeting;
+                reasons.Add("Greeting has no name (\"Hi ,\")");
             }
         }
 
@@ -298,6 +325,38 @@ public sealed class SpamFilter : ISpamFilter
     internal static readonly System.Text.RegularExpressions.Regex PitchWords = new(
         @"\b(followers|line of credit|(business |fast )?funding|business capital|working capital|need capital|cash advance|business loans?|(see )?what you qualify for|could qualify for)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    // The space before the comma is the empty name; "Hi, James" doesn't match.
+    private static readonly System.Text.RegularExpressions.Regex BlankGreetingStart = new(
+        @"^\W*(hi|hello|hey|dear|greetings)\s+[,!]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>The user's own domain named in the display name of mail from somewhere else, or null.</summary>
+    private static string? ClaimsOwnDomain(string senderName, string senderEmail, SpamContext ctx)
+    {
+        var domain = SenderDomain(senderEmail);
+        if (domain.Length == 0 || AtDomain(domain, ctx.OwnDomains) || AtDomain(domain, SendOnBehalfPlatforms)
+            || ctx.IsKnownCompanyDomain(domain)) return null;
+        return ctx.OwnDomains.FirstOrDefault(d => !SharedMailDomains.Contains(d)
+            && System.Text.RegularExpressions.Regex.IsMatch(senderName,
+                $@"(?<![\w.-]){System.Text.RegularExpressions.Regex.Escape(d)}(?![\w-])",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+    }
+
+    private static readonly string[] GitHubDomains = { "github.com" };
+
+    private static readonly System.Text.RegularExpressions.Regex OwnDevice = new(
+        @"\bmy\s+(?:[\w'’-]+\s+){0,3}(phone|iphone|ipad|ipod|macbook|mac|laptop|computer|pc|tablet|nintendo|switch|xbox|playstation|ps[345]|console|watch|screen|galaxy|samsung|pixel|battery|controller|hard drive|repair|device)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Someone on a personal mailbox (Gmail, Hotmail...) writing about their own
+    /// device: "I brought in my Nintendo Switch". That's a repair customer. The
+    /// learning filter stays out of it, since it knows few customer emails and
+    /// their everyday wording is common in pitches (FIX-2026-12-31-002).
+    /// </summary>
+    public static bool IsOwnDeviceMail(Message m) =>
+        SharedMailDomains.Contains(SenderDomain(m.SenderEmail))
+        && OwnDevice.IsMatch($"{m.Subject} {SpamText.CleanPreview(m.Preview)}");
 
     private static bool IsEbayMember(string email)
     {
@@ -438,7 +497,7 @@ public sealed class SpamFilter : ISpamFilter
         "freshdesk.com", "helpscout.net", "intercom-mail.com", "hubspotemail.net",
         "mailchimpapp.net", "mcsv.net", "sendgrid.net", "amazonses.com", "smile.io",
         "squareup.com", "shopify.com", "docusign.net", "adobesign.com", "echosign.com",
-        "shipstation.com", "paypal.com", "google.com", "usbank.com", "linkedin.com",
+        "shipstation.com", "paypal.com", "google.com", "usbank.com", "linkedin.com", "github.com",
     };
 
     // Words in a display name that say nothing about who the sender is.
@@ -448,6 +507,8 @@ public sealed class SpamFilter : ISpamFilter
         "mail", "email", "service", "services", "customer", "care", "official", "inc", "llc",
         "ltd", "corp", "via", "notification", "notifications", "alerts", "alert", "noreply",
         "reply", "your", "you", "our", "account", "accounts", "department", "dept", "group",
+        // Domain endings: "fiksdit.com" at stroelife.com "matched" on "com".
+        "com", "net", "org", "www",
         "center", "centre", "online", "update", "updates", "note", "daily", "weekly", "business",
     };
 

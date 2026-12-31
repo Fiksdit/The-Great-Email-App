@@ -1,6 +1,10 @@
 // FILE: src/GreatEmailApp.Core/Spam/SpamFilterEngine.cs
-// Created: 2026-05-15 | Revised: 2026-12-30 | Rev: 14
+// Created: 2026-05-15 | Revised: 2026-12-31 | Rev: 15
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 15: gmail.com etc. never count as the user's own company, and the learning
+// filter's bar is lower for mail the keyword checks already suspect
+// (FIX-2026-12-31-001). It never judges customers writing about their own
+// device (FIX-2026-12-31-002).
 // Rev 14: ReadyToShow keeps spam out of the lists until it's checked (FIX-2026-12-30-010).
 // Rev 13: training skips Needs Reviewed and Not Spam folders (FIX-2026-12-30-001).
 // Rev 12: IsSelfSpoof waits for that address's own Sent scan, and an account
@@ -148,10 +152,12 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     // 0 = idle, 1 = training from folders.
     private int _trainingRunning;
 
+    // NOTE: shared providers are left out. An added Gmail account must not make
+    // every gmail.com sender count as a colleague, which skips the pitch checks.
     private HashSet<string> OwnDomains() =>
         _accounts.LoadAll()
             .Select(a => (a.EmailAddress ?? "").Split('@').LastOrDefault() ?? "")
-            .Where(d => d.Length > 0)
+            .Where(d => d.Length > 0 && !SpamFilter.SharedMailDomains.Contains(d))
             .Select(d => d.ToLowerInvariant())
             .ToHashSet();
 
@@ -163,14 +169,28 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
     // the address. On the owner's mail it caught 2 more of 853 spam but flagged
     // 24 more of 10,943 good messages (mostly NWIDA marketing), so the name
     // check only adds to the keyword score.
-    private bool IsLearnedSpam(Message msg, SpamFilterConfig config, IReadOnlySet<string> own)
+    // 2026-12-31: three quarters of the bar for a keyword score of 35+ is safe: of
+    // 12,710 messages it caught 17 more: pitches, bulk ads and one trade-show ad.
+    // At 10 instead of 12 it took an Ingram Micro invitation.
+    private bool IsLearnedSpam(Message msg, SpamFilterConfig config, IReadOnlySet<string> own, int keywordScore)
     {
         if (!config.LearningEnabled) return false;
         if (SpamFilter.IsTrustedSender(msg.SenderEmail, config)) return false;
         if (IsKnownCorrespondentDomain(msg.SenderEmail, config, own, _model)) return false;
+        if (SpamFilter.IsOwnDeviceMail(msg)) return false;
         var score = _model.Score(msg, own);
-        return score is double s && s > config.LearningThreshold;
+        return score is double s && s > LearnedBar(config, keywordScore);
     }
+
+    private const int SuspectKeywordScore = 35;
+
+    /// <summary>
+    /// The learned score a message must exceed. Lower when the keyword checks
+    /// already suspect it: two layers that each nearly caught it agree
+    /// ("Approval Granted" from pearlmont.co: 40 of 70 and 12.6 of 16).
+    /// </summary>
+    public static double LearnedBar(SpamFilterConfig config, int keywordScore) =>
+        keywordScore >= SuspectKeywordScore ? config.LearningThreshold * 0.75 : config.LearningThreshold;
 
     /// <summary>What the filter needs to know about the user (own addresses, names, known companies).</summary>
     internal SpamContext BuildContext(SpamFilterConfig config, IReadOnlySet<string> own)
@@ -229,7 +249,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         var own = OwnDomains();
         var verdict = _filter.Classify(msg, config, BuildContext(config, own));
         var learned = _model.Score(msg, own);
-        var learnBar = config.LearningThreshold;
+        var learnBar = LearnedBar(config, verdict.Score);
         var trusted = SpamFilter.IsTrustedSender(msg.SenderEmail, config);
         var known = IsKnownCorrespondentDomain(msg.SenderEmail, config, own, _model);
 
@@ -237,6 +257,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
         if (!config.Enabled) why.Add("spam filter is turned off");
         if (trusted) why.Add("sender is on the trusted list");
         if (known) why.Add("sender's domain counts as a known company (trusted contact there, or 10+ filed messages)");
+        if (SpamFilter.IsOwnDeviceMail(msg)) why.Add("looks like a customer writing about their own device");
         if (verdict.Kind != SpamKind.Spam)
             why.Add($"keyword score {verdict.Score} is below the spam threshold");
         if (!config.LearningEnabled) why.Add("learning filter is turned off");
@@ -432,7 +453,7 @@ public sealed class SpamFilterEngine : ISpamFilterEngine
                 : verdict.Reasons.Any(r => r.StartsWith("Sender name claims", StringComparison.Ordinal)
                                         || r.StartsWith("Mentions ", StringComparison.Ordinal)) ? SpamLayer.Brand
                 : SpamLayer.Keywords
-            : IsLearnedSpam(msg, config, own) ? SpamLayer.Learning
+            : IsLearnedSpam(msg, config, own, verdict.Score) ? SpamLayer.Learning
             : IsSelfSpoof(msg) ? SpamLayer.SelfSpoof
             : null;
     }
