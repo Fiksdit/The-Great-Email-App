@@ -69,7 +69,7 @@ public sealed class Message
 
     /// <summary>
     /// True when the message carries In-Reply-To or References (a real reply),
-    /// false when it has neither, null when not fetched (cache rows, search hits).
+    /// false when it has neither, null when not fetched (cache rows).
     /// The spam filter skips its fake-"Re:" check on null.
     /// </summary>
     public bool? IsReply { get; set; }

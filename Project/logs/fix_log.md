@@ -4,6 +4,36 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-31-003 — Gmail checks went from 5 seconds to over a minute and held up every account
+**Area:** NewMailPoller, ImapService (lists), unread list
+**Status:** 🟡 Fixed in code 2026-12-31, not released. Unit tests, and timed on the real accounts (read-only). Gmail's recovery not seen yet: it can only start once the old version stops downloading
+**Priority:** P1 (new mail and spam checks late on all accounts)
+
+**Symptom**
+- The poll of the owner's Gmail grew steadily from 4 s (12/30, 2 PM) to 95 s (12/31, noon). Accounts were polled one after another, so all of them waited.
+- jreed@'s poll reported the same 15 to 18 uids as "new" every time.
+
+**Root cause**
+- The poller's seen-list keeps the 500 highest uids. Older mail still in the Inbox fell out of it and counted as new on every poll.
+- Any "new" mail refreshes the all-unread list, which downloaded 2,000 Gmail rows with previews again each time, almost without a break. The poll itself fetched the same 50 previews every minute.
+- Gmail answered by delaying the account: every IMAP command, even NOOP, took about 7 s.
+
+**Tried**
+- Fetching only ids and flags halved the poll (103 s to 50 s) while throttled, but no further: the rest is Gmail's delay per command.
+
+**Fix**
+- New = a uid above every one seen before. A renumbered Inbox starts over.
+- MailRowCache: a message's row is downloaded once per run; lists then read only ids and flags. Covers the poll, open folder, unread / flagged / priority lists and spam-folder sweep.
+- Accounts are polled side by side. A cycle waits at most 15 s for a slow one, and skips an account that is still busy.
+
+**Files changed**
+- src/GreatEmailApp.Core/Notifications/NewMailPoller.cs (Rev 5), Services/ImapService.cs (Rev 20), Services/MailRowCache.cs (new), Models/Message.cs (comment)
+- tests NewMailPollerTests.cs (new)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-31-002 — Customer email and GitHub notices went to spam
 **Area:** Spam filter / SpamFilter, SpamFilterEngine
 **Status:** ✅ Fixed 2026-12-31, v0.20.0; unit tests, and replayed on 12,710 real messages (read-only)

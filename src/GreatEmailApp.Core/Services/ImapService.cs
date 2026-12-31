@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 19
+// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 20
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 20: lists download each message's row once, then only ids and flags (FIX-2026-12-31-003).
 // Rev 19: SearchMarkedAsync finds Unread too, for the all-unread views (P1-23).
 // Rev 18: ListFilteredAsync: a folder's unread / flagged / priority mail of any age (FIX-2026-12-23-001).
 // Rev 17: connects through ServerDialer: a hung connection is dialed again (FIX-2026-12-22-004).
@@ -121,13 +122,13 @@ public sealed class ImapService : IImapService
 
             // §14 — fetch the most recent `limit` items by sequence number.
             int start = Math.Max(0, total - limit);
-            var summaries = await folder.FetchAsync(start, -1,
-                ListRowRequest(), ct);
+            var current = await folder.FetchAsync(start, -1, RowStateItems, ct);
+            var rows = await FetchRowsAsync(folder, account.Id, current, ct);
 
-            var messages = summaries
-                .OrderByDescending(s => s.Date)
+            var messages = rows
+                .OrderByDescending(r => r.Row.Date)
                 .Take(limit) // §14
-                .Select(s => Map(s, account.Id, folderFullPath))
+                .Select(r => Map(r.Row, r.State, account.Id, folderFullPath))
                 .ToList();
 
             await client.DisconnectAsync(true, ct);
@@ -150,6 +151,33 @@ public sealed class ImapService : IImapService
         // For the spam filter's fake-reply and unsigned-sender checks.
         Headers = new HeaderSet(new[] { "References", "Authentication-Results" }),
     };
+
+    /// <summary>What can change on a message after it arrives; read fresh every time.</summary>
+    private const MessageSummaryItems RowStateItems = MessageSummaryItems.UniqueId | MessageSummaryItems.Flags;
+
+    private readonly MailRowCache<IMessageSummary> _rows = new();
+
+    /// <summary>
+    /// The list rows for messages whose ids and flags were just read
+    /// (<paramref name="current"/>), downloading only those not seen before.
+    /// </summary>
+    private async Task<List<(IMessageSummary Row, IMessageSummary State)>> FetchRowsAsync(
+        IMailFolder folder, string accountId, IList<IMessageSummary> current, CancellationToken ct)
+    {
+        var have = _rows.Get(accountId, folder.FullName, folder.UidValidity, current.Select(s => s.UniqueId.Id));
+        // In batches, so a connection the server drops halfway keeps what it already got.
+        foreach (var batch in current.Select(s => s.UniqueId).Where(u => !have.ContainsKey(u.Id))
+                     .OrderByDescending(u => u.Id).Chunk(200))
+        {
+            var fetched = (await folder.FetchAsync(batch, ListRowRequest(), ct))
+                .GroupBy(s => s.UniqueId.Id).ToDictionary(g => g.Key, g => g.Last());
+            _rows.Add(accountId, folder.FullName, folder.UidValidity, fetched);
+            foreach (var (uid, row) in fetched) have[uid] = row;
+        }
+        // A message deleted between the two reads has no row and is left out.
+        return current.Where(s => have.ContainsKey(s.UniqueId.Id))
+            .Select(s => (have[s.UniqueId.Id], s)).ToList();
+    }
 
     private static SearchQuery QueryFor(MailMark mark) => mark switch
     {
@@ -174,9 +202,9 @@ public sealed class ImapService : IImapService
             var newest = uids.OrderByDescending(u => u.Id).Take(limit).ToList(); // §14
             var messages = newest.Count == 0
                 ? new List<Message>()
-                : (await folder.FetchAsync(newest, ListRowRequest(), ct))
-                    .OrderByDescending(s => s.Date)
-                    .Select(s => Map(s, account.Id, folderFullPath))
+                : (await FetchRowsAsync(folder, account.Id, await folder.FetchAsync(newest, RowStateItems, ct), ct))
+                    .OrderByDescending(r => r.Row.Date)
+                    .Select(r => Map(r.Row, r.State, account.Id, folderFullPath))
                     .ToList();
 
             await client.DisconnectAsync(true, ct);
@@ -964,11 +992,9 @@ public sealed class ImapService : IImapService
                         // Cap per-folder so one noisy folder (newsletters etc.)
                         // can't dominate the result set. Take newest UIDs.
                         var top = uids.OrderByDescending(u => u.Id).Take(perFolderCap).ToList();
-                        var summaries = await folder.FetchAsync(top,
-                            MessageSummaryItems.Envelope | MessageSummaryItems.Flags |
-                            MessageSummaryItems.UniqueId | MessageSummaryItems.PreviewText,
-                            ct);
-                        foreach (var s in summaries)
+                        var rows = await FetchRowsAsync(folder, account.Id,
+                            await folder.FetchAsync(top, RowStateItems, ct), ct);
+                        foreach (var (s, state) in rows)
                         {
                             // Dedupe across folders by (folder|uid). GMail-style
                             // virtual folders can return the same Message-ID
@@ -981,7 +1007,7 @@ public sealed class ImapService : IImapService
                                 continue;
                             if (seenKeys.Add(key))
                             {
-                                results.Add(Map(s, account.Id, folder.FullName));
+                                results.Add(Map(s, state, account.Id, folder.FullName));
                                 if (!string.IsNullOrEmpty(messageId)) seenMessageIds.Add(messageId);
                             }
                         }
@@ -1146,7 +1172,9 @@ public sealed class ImapService : IImapService
         }
     }
 
-    private static Message Map(IMessageSummary s, string accountId, string folderPath)
+    /// <param name="s">The row, perhaps downloaded earlier.</param>
+    /// <param name="state">The same message's flags as they are now.</param>
+    private static Message Map(IMessageSummary s, IMessageSummary state, string accountId, string folderPath)
     {
         var env = s.Envelope;
         var from = env?.From?.Mailboxes?.FirstOrDefault();
@@ -1163,9 +1191,9 @@ public sealed class ImapService : IImapService
 
         var to = string.Join(", ", env?.To?.Mailboxes?.Select(m => m.Address) ?? Array.Empty<string>());
 
-        bool unread = (s.Flags & MessageFlags.Seen) == 0;
-        bool flagged = (s.Flags & MessageFlags.Flagged) != 0;
-        bool answered = (s.Flags & MessageFlags.Answered) != 0;
+        bool unread = (state.Flags & MessageFlags.Seen) == 0;
+        bool flagged = (state.Flags & MessageFlags.Flagged) != 0;
+        bool answered = (state.Flags & MessageFlags.Answered) != 0;
 
         var msg = new Message
         {
@@ -1186,7 +1214,7 @@ public sealed class ImapService : IImapService
             SentAt = s.Date != default ? s.Date : null,
             Unread = unread,
             Flagged = flagged,
-            Priority = s.Keywords?.Any(k => string.Equals(k, MailMarks.PriorityKeyword, StringComparison.OrdinalIgnoreCase)) == true,
+            Priority = state.Keywords?.Any(k => string.Equals(k, MailMarks.PriorityKeyword, StringComparison.OrdinalIgnoreCase)) == true,
             Important = false,
             To = to,
             // Names for the mail list's "To: …" line on mail the user sent.

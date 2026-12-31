@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Notifications/NewMailPoller.cs
-// Created: 2026-04-30 | Revised: 2026-12-04 | Rev: 4
-// Changed by: Claude Opus 5.5 on behalf of James Reed
+// Created: 2026-04-30 | Revised: 2026-12-31 | Rev: 5
+// Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 5: new = a higher UID than any seen; old Inbox mail no longer counts as new on every poll. Accounts
+//        are checked side by side, so a slow one doesn't hold up the rest (FIX-2026-12-31-003).
 // Rev 4: each poll written to ActivityLog (duration, new UIDs, skips, failures).
 //
 // Background poller: every Settings.SyncIntervalMinutes, walks each account's
@@ -59,6 +61,7 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
     private readonly IAccountStore _accountStore;
     private readonly ICredentialStore _creds;
     private readonly IImapService _imap;
+    private readonly string _statePath;
 
     private readonly System.Timers.Timer _timer = new() { AutoReset = false };
     private readonly SemaphoreSlim _pollGate = new(1, 1);
@@ -73,12 +76,14 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
         AppSettings settings,
         IAccountStore accountStore,
         ICredentialStore creds,
-        IImapService imap)
+        IImapService imap,
+        string? statePath = null)
     {
         _settings = settings;
         _accountStore = accountStore;
         _creds = creds;
         _imap = imap;
+        _statePath = statePath ?? AppPaths.NotificationsStateJson;
         _timer.Elapsed += async (_, _) => await PollOnceAsync().ConfigureAwait(false);
     }
 
@@ -112,12 +117,11 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
             // indexer, spam filter, rules engine, and UI auto-refresh all
             // depend on this cycle running regardless of the toast toggle.
 
-            foreach (var account in _accountStore.LoadAll())
-            {
-                ct.ThrowIfCancellationRequested();
-                await PollOneAsync(account, ct).ConfigureAwait(false);
-            }
-            SaveState();
+            var polls = _accountStore.LoadAll().Select(a => PollUnlessBusyAsync(a, ct)).ToList();
+            // An account still going after this finishes by itself; the next cycle
+            // checks the others without waiting for it.
+            await Task.WhenAny(Task.WhenAll(polls), Task.Delay(SlowAccountWait, ct)).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
         }
         catch (Exception ex)
         {
@@ -132,6 +136,27 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
             _pollGate.Release();
             Reschedule();
         }
+    }
+
+    /// <summary>How long a cycle waits for its slowest account.</summary>
+    internal TimeSpan SlowAccountWait { get; set; } = TimeSpan.FromSeconds(15);
+
+    private readonly ConcurrentDictionary<string, byte> _busy = new();
+
+    // One account's result is handed out at a time: subscribers and the seen-sets
+    // never see two at once.
+    private readonly object _resultLock = new();
+
+    private async Task PollUnlessBusyAsync(Account account, CancellationToken ct)
+    {
+        if (!_busy.TryAdd(account.Id, 0))
+        {
+            ActivityLog.Write("POLL", $"{account.EmailAddress}: still busy with the last check, skipped");
+            return;
+        }
+        try { await PollOneAsync(account, ct).ConfigureAwait(false); }
+        catch (Exception ex) { ActivityLog.Write("POLL", $"{account.EmailAddress}: error: {ex.Message}"); }
+        finally { _busy.TryRemove(account.Id, out _); }
     }
 
     private async Task PollOneAsync(Account account, CancellationToken ct)
@@ -149,35 +174,47 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
             return;
         }
 
+        lock (_resultLock)
+        {
+            HandOut(account, inboxPath, ok.Value, sw.ElapsedMilliseconds);
+            SaveState();
+        }
+    }
+
+    private void HandOut(Account account, string inboxPath, List<Message> messages, long elapsedMs)
+    {
         var seenSet = _seen.GetOrAdd(account.Id, _ => new HashSet<uint>());
+        var uids = messages.Select(m => uint.TryParse(m.Id, out var u) ? u : 0u).Where(u => u > 0).ToList();
+        // Nothing familiar and everything lower: the server renumbered the Inbox. Start over.
+        if (uids.Count > 0 && seenSet.Count > 0 && uids.Max() < seenSet.Max() && !uids.Any(seenSet.Contains))
+            seenSet.Clear();
         var firstSeed = seenSet.Count == 0;
 
-        // UIDs not seen on any previous poll = genuinely new arrivals. Computed
-        // BEFORE the seen-set is updated below. Null on the first-ever poll for
-        // an account (no baseline), so "incoming only" rules don't treat the
+        // A UID above every one seen before = a genuinely new arrival (servers only
+        // count up). NOTE: "not in the seen-set" isn't enough. The set is trimmed to
+        // 500, so old mail still in the Inbox drops out of it and looked new on every
+        // poll. Computed BEFORE the seen-set is updated below. Null on the first-ever
+        // poll for an account (no baseline), so "incoming only" rules don't treat the
         // whole existing inbox as new.
-        IReadOnlySet<uint>? newUids = firstSeed ? null : ok.Value
-            .Select(m => uint.TryParse(m.Id, out var u) ? u : (uint?)null)
-            .Where(u => u.HasValue && !seenSet.Contains(u.Value))
-            .Select(u => u!.Value)
-            .ToHashSet();
+        var top = firstSeed ? 0u : seenSet.Max();
+        IReadOnlySet<uint>? newUids = firstSeed ? null : uids.Where(u => u > top).ToHashSet();
 
-        ActivityLog.Write("POLL", $"{account.EmailAddress} {inboxPath}: {ok.Value.Count} msgs in {sw.ElapsedMilliseconds} ms, " +
+        ActivityLog.Write("POLL", $"{account.EmailAddress} {inboxPath}: {messages.Count} msgs in {elapsedMs} ms, " +
             (newUids is null ? "first poll (baseline)" : newUids.Count == 0 ? "nothing new" : $"{newUids.Count} new: uid {string.Join(",", newUids)}"));
 
         // Hand the full envelope set to anyone listening (search indexer, etc.)
         // before we start filtering for notifications.
-        try { MessagesPolled?.Invoke(this, new MessagesPolledEvent(account, inboxPath, ok.Value, newUids)); }
+        try { MessagesPolled?.Invoke(this, new MessagesPolledEvent(account, inboxPath, messages, newUids)); }
         catch { /* listener errors must not break polling */ }
 
-        foreach (var msg in ok.Value)
+        foreach (var msg in messages)
         {
             if (!uint.TryParse(msg.Id, out var uid)) continue;
-            if (!seenSet.Add(uid)) continue; // already known
+            seenSet.Add(uid);
 
             // First-ever poll for this account just seeds the set — don't blast
             // the user with 50 "new" notifications for what's just history.
-            if (firstSeed) continue;
+            if (newUids is null || !newUids.Contains(uid)) continue;
 
             // Skip messages flagged as already read on the server — those aren't
             // really new to the user, just new to this PC.
@@ -210,8 +247,8 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
         _stateLoaded = true;
         try
         {
-            if (!File.Exists(AppPaths.NotificationsStateJson)) return;
-            var json = File.ReadAllText(AppPaths.NotificationsStateJson);
+            if (!File.Exists(_statePath)) return;
+            var json = File.ReadAllText(_statePath);
             var dict = JsonSerializer.Deserialize<Dictionary<string, List<uint>>>(json);
             if (dict is null) return;
             foreach (var kv in dict)
@@ -230,9 +267,9 @@ public sealed class NewMailPoller : INewMailPoller, IDisposable
             AppPaths.EnsureRoot();
             var dict = _seen.ToDictionary(kv => kv.Key, kv => kv.Value.ToList());
             var json = JsonSerializer.Serialize(dict);
-            var tmp = AppPaths.NotificationsStateJson + ".tmp";
+            var tmp = _statePath + ".tmp";
             File.WriteAllText(tmp, json);
-            File.Move(tmp, AppPaths.NotificationsStateJson, overwrite: true);
+            File.Move(tmp, _statePath, overwrite: true);
         }
         catch (Exception ex)
         {

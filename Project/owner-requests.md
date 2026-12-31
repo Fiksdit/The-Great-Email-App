@@ -69,6 +69,11 @@ Add a line when James states a new preference; change one only when James change
 
 - **Went to:** FIX-2026-12-30-005, v0.19.1.
 
+### 2026-12-31 — Gmail speed
+> "Fix Gmail speed"
+
+- **Went to:** FIX-2026-12-31-003, not released yet.
+
 ### 2026-12-30 — The three list bugs
 > "Fix list bugs. Fix the three small list and search bugs; still no release" (picked from the choices offered)
 
