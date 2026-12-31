@@ -4,6 +4,36 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2026-12-31-004 — A Gmail folder opened for the first time stayed empty
+**Area:** MailRetry, ImapService / opening a folder or an email
+**Status:** 🟡 Fixed in code 2026-12-31, not released. Unit tests, and one real Gmail label timed read-only: list ready in 32 s. Not yet seen in the app
+**Priority:** P2
+
+**Symptom**
+- Owner: the Gmail Inbox opened instantly, but another Gmail folder showed nothing in the 20 to 30 s they waited.
+
+**Root cause**
+- Gmail was delaying every command by about 2.4 s (see FIX-2026-12-31-003), and signing in alone took 10 s. A 200-email label needs about 32 s.
+- MailRetry (FIX-2026-12-30-007) dropped the first try at 15 s and started again from the sign-in, so the list needed 15 s more than a single try (about 49 s, worked out, not timed).
+- The Inbox shows its saved copy meanwhile. A folder never opened on this PC has none.
+- The list also waited for the log-out (2.3 s) before showing.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- At 15 s a second try starts beside the first, and the first good answer wins. A hung connection is still covered.
+- Opening a folder or an email closes the connection without the log-out round trip.
+- A folder that takes over 5 s is logged as OPEN; before, only failures were.
+- Not fixed: the 32 s itself. It is Gmail's delay times the number of commands. Keeping one connection open per account would skip the sign-in (roadmap P1-17, "one warm connection per account").
+
+**Files changed**
+- src/GreatEmailApp.Core/Services/MailRetry.cs (Rev 2), Services/ImapService.cs (Rev 21), src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 34), tests MailRetryTests.cs (Rev 2)
+
+**Rulebook:** none
+
+---
+
 ## FIX-2026-12-31-003 — Gmail checks went from 5 seconds to over a minute and held up every account
 **Area:** NewMailPoller, ImapService (lists), unread list
 **Status:** 🟡 Fixed in code 2026-12-31, not released. Unit tests, and timed on the real accounts (read-only). Gmail's recovery not seen yet: it can only start once the old version stops downloading

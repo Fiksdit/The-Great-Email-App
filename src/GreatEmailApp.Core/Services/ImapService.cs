@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 20
+// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 21
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 21: opening a folder or an email closes without waiting for the log-out (FIX-2026-12-31-004).
 // Rev 20: lists download each message's row once, then only ids and flags (FIX-2026-12-31-003).
 // Rev 19: SearchMarkedAsync finds Unread too, for the all-unread views (P1-23).
 // Rev 18: ListFilteredAsync: a folder's unread / flagged / priority mail of any age (FIX-2026-12-23-001).
@@ -107,7 +108,7 @@ public sealed class ImapService : IImapService
             var folder = await GetFolderByPathAsync(client, folderFullPath, ct);
             if (folder is null)
             {
-                await client.DisconnectAsync(true, ct);
+                await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
                 return Result.Fail<List<Message>>($"Folder not found: {folderFullPath}");
             }
 
@@ -116,7 +117,7 @@ public sealed class ImapService : IImapService
             int total = folder.Count;
             if (total == 0)
             {
-                await client.DisconnectAsync(true, ct);
+                await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
                 return Result.Ok(new List<Message>());
             }
 
@@ -131,7 +132,7 @@ public sealed class ImapService : IImapService
                 .Select(r => Map(r.Row, r.State, account.Id, folderFullPath))
                 .ToList();
 
-            await client.DisconnectAsync(true, ct);
+            await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
             return Result.Ok(messages);
         }
         catch (Exception ex)
@@ -832,7 +833,7 @@ public sealed class ImapService : IImapService
             var folder = await GetFolderByPathAsync(client, folderFullPath, ct);
             if (folder is null)
             {
-                await client.DisconnectAsync(true, ct);
+                await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
                 return Result.Fail<(string, string)>($"Folder not found: {folderFullPath}");
             }
 
@@ -842,7 +843,7 @@ public sealed class ImapService : IImapService
             string plain = msg.TextBody ?? "";
             string html  = msg.HtmlBody  ?? "";
 
-            await client.DisconnectAsync(true, ct);
+            await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
             return Result.Ok((plain, html));
         }
         catch (Exception ex)

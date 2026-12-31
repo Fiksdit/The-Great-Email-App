@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 33
+// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 34
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 34: a folder that takes over 5 s to load is logged (FIX-2026-12-31-004).
 // Rev 33: Calendar panel (P2-18).
 // Rev 32: any open folder follows new mail, not just the Inbox; a folder or email that
 //         doesn't load is tried again, then says why; an email a rule just moved opens from
@@ -747,13 +748,15 @@ public partial class MainViewModel : ObservableObject
         return App.SpamFilterEngine?.ReadyToShow(list) ?? list;
     }
 
-    /// <summary>A folder's newest mail, tried twice; a failure is logged.</summary>
+    /// <summary>A folder's newest mail, tried twice; a failure or a slow answer is logged.</summary>
     private async Task<Result<List<Message>>> ListFolderAsync(Account account, string password, string path, CancellationToken ct)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var res = await MailRetry.ReadAsync(t => _imap.ListMessagesAsync(account, password, path, ListLimit, t), ct);
         if (!ct.IsCancellationRequested && res.AsError is { } error)
             ActivityLog.Write("OPEN", $"{account.EmailAddress} {path}: failed after {sw.ElapsedMilliseconds} ms: {error}");
+        else if (!ct.IsCancellationRequested && sw.ElapsedMilliseconds > 5000)
+            ActivityLog.Write("OPEN", $"{account.EmailAddress} {path}: {sw.ElapsedMilliseconds} ms");
         return res;
     }
 
