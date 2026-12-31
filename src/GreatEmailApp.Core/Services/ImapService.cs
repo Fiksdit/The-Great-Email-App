@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 21
+// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 22
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 22: one signed-in Gmail connection is kept for new-mail checks, folders and emails (P1-17).
 // Rev 21: opening a folder or an email closes without waiting for the log-out (FIX-2026-12-31-004).
 // Rev 20: lists download each message's row once, then only ids and flags (FIX-2026-12-31-003).
 // Rev 19: SearchMarkedAsync finds Unread too, for the all-unread views (P1-23).
@@ -18,7 +19,7 @@
 // Rev 11: AppendToSentAsync picks the Sent folder by name before \Sent special-use (KI-3).
 // Rev 10: XOAUTH2 login for Microsoft / Google accounts (P3-4).
 // Rev 9: MarkAllSeenAsync — whole-folder mark read in one connection.
-// MailKit-backed IMAP. Single-shot operations: open → do → close. We do NOT
+// MailKit-backed IMAP. Single-shot operations: open → do → close, except Gmail reads (Rev 22). We do NOT
 // hold a long-lived connection in Phase 2 — IDLE / push lands in Phase 5.
 
 using MailKit;
@@ -102,43 +103,102 @@ public sealed class ImapService : IImapService
     {
         try
         {
-            using var client = new ImapClient();
-            await ConnectAndAuthenticateAsync(client, account, password, ct);
-
-            var folder = await GetFolderByPathAsync(client, folderFullPath, ct);
-            if (folder is null)
+            return Result.Ok(await ReadFolderAsync(account, password, folderFullPath, async folder =>
             {
-                await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
-                return Result.Fail<List<Message>>($"Folder not found: {folderFullPath}");
-            }
+                int total = folder.Count;
+                if (total == 0) return new List<Message>();
 
-            await folder.OpenAsync(FolderAccess.ReadOnly, ct);
+                // §14 — fetch the most recent `limit` items by sequence number.
+                int start = Math.Max(0, total - limit);
+                var current = await folder.FetchAsync(start, -1, RowStateItems, ct);
+                var rows = await FetchRowsAsync(folder, account.Id, current, ct);
 
-            int total = folder.Count;
-            if (total == 0)
-            {
-                await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
-                return Result.Ok(new List<Message>());
-            }
-
-            // §14 — fetch the most recent `limit` items by sequence number.
-            int start = Math.Max(0, total - limit);
-            var current = await folder.FetchAsync(start, -1, RowStateItems, ct);
-            var rows = await FetchRowsAsync(folder, account.Id, current, ct);
-
-            var messages = rows
-                .OrderByDescending(r => r.Row.Date)
-                .Take(limit) // §14
-                .Select(r => Map(r.Row, r.State, account.Id, folderFullPath))
-                .ToList();
-
-            await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
-            return Result.Ok(messages);
+                return rows
+                    .OrderByDescending(r => r.Row.Date)
+                    .Take(limit) // §14
+                    .Select(r => Map(r.Row, r.State, account.Id, folderFullPath))
+                    .ToList();
+            }, ct));
         }
         catch (Exception ex)
         {
             return Result.Fail<List<Message>>(SanitizeError(ex), ex);
         }
+    }
+
+    /// <summary>Longer than any gap between new-mail checks at the usual settings.</summary>
+    private readonly KeptConnections<ImapClient> _kept = new(TimeSpan.FromMinutes(10));
+
+    /// <summary>A kept connection that doesn't open a folder in this time is taken for dead.</summary>
+    private static readonly TimeSpan KeptAnswerLimit = TimeSpan.FromSeconds(12);
+
+    /// <summary>
+    /// Opens a folder read-only and runs <paramref name="read"/> on it. Gmail delays every
+    /// command of a busy account, and signing in takes four, so its connection is kept and
+    /// used again (P1-17). If the kept one fails, the read runs again on a new connection.
+    /// </summary>
+    private async Task<T> ReadFolderAsync<T>(Account account, string password, string folderFullPath,
+        Func<IMailFolder, Task<T>> read, CancellationToken ct)
+    {
+        string? key = account.ImapHost.EndsWith(".gmail.com", StringComparison.OrdinalIgnoreCase)
+            ? string.Join('\n', account.Id, account.ImapHost, account.ImapPort, account.Username, account.EmailAddress, account.AuthMethod, password)
+            : null;
+
+        if (key is not null && _kept.Take(key) is { } kept)
+        {
+            try
+            {
+                IMailFolder folder;
+                using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    limit.CancelAfter(KeptAnswerLimit);
+                    folder = await kept.GetFolderAsync(folderFullPath, limit.Token);
+                    await folder.OpenAsync(FolderAccess.ReadOnly, limit.Token);
+                }
+                var result = await read(folder);
+                _ = KeepAsync(key, kept, folder);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                kept.Dispose();
+                if (ct.IsCancellationRequested || ex is MessageNotFoundException) throw;
+            }
+        }
+
+        var client = new ImapClient();
+        bool keeping = false;
+        try
+        {
+            await ConnectAndAuthenticateAsync(client, account, password, ct);
+            var folder = await GetFolderByPathAsync(client, folderFullPath, ct)
+                ?? throw new FolderNotFoundException(folderFullPath);
+            await folder.OpenAsync(FolderAccess.ReadOnly, ct);
+            var result = await read(folder);
+            if (key is not null)
+            {
+                keeping = true;
+                _ = KeepAsync(key, client, folder);
+            }
+            else await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
+            return result;
+        }
+        finally { if (!keeping) client.Dispose(); }
+    }
+
+    /// <summary>
+    /// Closes the folder, then keeps the connection. A folder that is opened anew reports the
+    /// mail that arrived meanwhile; one left open might not. The caller doesn't wait for this.
+    /// </summary>
+    private async Task KeepAsync(string key, ImapClient client, IMailFolder folder)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await folder.CloseAsync(false, limit.Token).ConfigureAwait(false);
+            _kept.Keep(key, client);
+        }
+        catch (Exception) { client.Dispose(); } // the next read signs in again
     }
 
     /// <summary>Everything a mail-list row and the spam filter need, without the body.</summary>
@@ -827,24 +887,11 @@ public sealed class ImapService : IImapService
     {
         try
         {
-            using var client = new ImapClient();
-            await ConnectAndAuthenticateAsync(client, account, password, ct);
-
-            var folder = await GetFolderByPathAsync(client, folderFullPath, ct);
-            if (folder is null)
+            return Result.Ok(await ReadFolderAsync(account, password, folderFullPath, async folder =>
             {
-                await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
-                return Result.Fail<(string, string)>($"Folder not found: {folderFullPath}");
-            }
-
-            await folder.OpenAsync(FolderAccess.ReadOnly, ct);
-            var msg = await folder.GetMessageAsync(new UniqueId(uid), ct);
-
-            string plain = msg.TextBody ?? "";
-            string html  = msg.HtmlBody  ?? "";
-
-            await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
-            return Result.Ok((plain, html));
+                var msg = await folder.GetMessageAsync(new UniqueId(uid), ct);
+                return (msg.TextBody ?? "", msg.HtmlBody ?? "");
+            }, ct));
         }
         catch (Exception ex)
         {

@@ -25,10 +25,10 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 - At 15 s a second try starts beside the first, and the first good answer wins. A hung connection is still covered.
 - Opening a folder or an email closes the connection without the log-out round trip.
 - A folder that takes over 5 s is logged as OPEN; before, only failures were.
-- Not fixed: the 32 s itself. It is Gmail's delay times the number of commands. Keeping one connection open per account would skip the sign-in (roadmap P1-17, "one warm connection per account").
+- Then, at the owner's go-ahead (P1-17): one signed-in Gmail connection is kept and reused by the new-mail check, folders and emails; closed after 10 idle minutes; a dead one is replaced without an error. Timed on the real account: Inbox check 11 s with a new sign-in, 2 s kept; a never-opened 200-email label 10 s; one email 1.5 s. Lists match a fresh sign-in. The all-account lists, badge counts and body prefetch still sign in themselves.
 
 **Files changed**
-- src/GreatEmailApp.Core/Services/MailRetry.cs (Rev 2), Services/ImapService.cs (Rev 21), src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 34), tests MailRetryTests.cs (Rev 2)
+- src/GreatEmailApp.Core/Services/MailRetry.cs (Rev 2), Services/ImapService.cs (Rev 22), Services/KeptConnections.cs (new), src/GreatEmailApp/ViewModels/MainViewModel.cs (Rev 34), tests MailRetryTests.cs (Rev 2), KeptConnectionsTests.cs (new)
 
 **Rulebook:** none
 

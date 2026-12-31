@@ -69,6 +69,12 @@ Add a line when James states a new preference; change one only when James change
 
 - **Went to:** FIX-2026-12-30-005, v0.19.1.
 
+### 2026-12-31 — Stay signed in to Gmail
+> "Stay signed in. Keep one Gmail connection open, test it, then restart your test version once" (picked from the choices offered)
+
+- **Why:** a Gmail folder opened for the first time showed nothing for 20 to 30 s (FIX-2026-12-31-004).
+- **Went to:** roadmap P1-17, not released yet.
+
 ### 2026-12-31 — Gmail speed
 > "Fix Gmail speed"
 
