@@ -73,12 +73,12 @@ Add a line when James states a new preference; change one only when James change
 > "Stay signed in. Keep one Gmail connection open, test it, then restart your test version once" (picked from the choices offered)
 
 - **Why:** a Gmail folder opened for the first time showed nothing for 20 to 30 s (FIX-2026-12-31-004).
-- **Went to:** roadmap P1-17, not released yet.
+- **Went to:** roadmap P1-17, v0.20.1.
 
 ### 2026-12-31 — Gmail speed
 > "Fix Gmail speed"
 
-- **Went to:** FIX-2026-12-31-003, not released yet.
+- **Went to:** FIX-2026-12-31-003, v0.20.1.
 
 ### 2026-12-30 — The three list bugs
 > "Fix list bugs. Fix the three small list and search bugs; still no release" (picked from the choices offered)

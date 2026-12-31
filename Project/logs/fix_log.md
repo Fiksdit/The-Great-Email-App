@@ -6,7 +6,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-31-004 — A Gmail folder opened for the first time stayed empty
 **Area:** MailRetry, ImapService / opening a folder or an email
-**Status:** 🟡 Fixed in code 2026-12-31, not released. Unit tests, and one real Gmail label timed read-only: list ready in 32 s. Not yet seen in the app
+**Status:** ✅ Fixed 2026-12-31, v0.20.1; unit tests, and timed on real Gmail (read-only). The owner has not confirmed it in the app yet
 **Priority:** P2
 
 **Symptom**
@@ -36,7 +36,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2026-12-31-003 — Gmail checks went from 5 seconds to over a minute and held up every account
 **Area:** NewMailPoller, ImapService (lists), unread list
-**Status:** 🟡 Fixed in code 2026-12-31, not released. Unit tests, and timed on the real accounts (read-only). Gmail's recovery not seen yet: it can only start once the old version stops downloading
+**Status:** ✅ Fixed 2026-12-31, v0.20.1; unit tests, and watched on the real accounts: the Gmail check fell from 95 s to 53, 30 and 17 s in about two hours, then to 1.5 s with the kept connection (P1-17)
 **Priority:** P1 (new mail and spam checks late on all accounts)
 
 **Symptom**
