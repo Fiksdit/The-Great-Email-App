@@ -33,6 +33,11 @@ Add a line when James states a new preference; change one only when James change
 
 **When James asks for something, write it here in the same turn, before doing the work:** the actual words, and where it went (roadmap ID, Decision Log, commit). Never edit or delete an entry; add a follow-up line under it. Skip one-off questions and corrections to work in progress. Earlier requests are in the roadmap and its Decision Log.
 
+### 2027-01-01 — Gmail folders: still slow, no Mark all as read
+> "so i updated my local version of the app, and it is still slow on the folders, don't know if we can do anything about those, but also i notice it doesn't show the mark all as read in the folders either yet hotmail does"
+
+- **Went to:** FIX-2027-01-01-001, -002. Not released yet.
+
 ### 2026-12-31 — Scan the spam filter, then publish
 > "alerts worked today too, so calendar seems to be working. go ahead and publish the changes after doing another scan of the spam filter and making any fixes necessary"
 

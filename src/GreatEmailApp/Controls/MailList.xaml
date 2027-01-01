@@ -1,6 +1,7 @@
 <!-- FILE: src/GreatEmailApp/Controls/MailList.xaml
-     Created: 2026-04-29 | Revised: 2026-12-23 | Rev: 14
+     Created: 2026-04-29 | Revised: 2027-01-01 | Rev: 15
      Changed by: Claude Opus 5.6 on behalf of James Reed
+     Rev 15: Mark all as read shows for unread mail in subfolders too (FIX-2027-01-01-002).
      Rev 14: filters and folder buttons are icons with tooltips; only the rows on
              screen are drawn (the all-unread view can hold hundreds); rows in the
              all-mail views name their folder (P1-23).
@@ -140,14 +141,15 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
                     <!-- Bulk mark read: every unread message in the open folder, on
-                         the server, in one command. Shown while the folder has unread mail. -->
+                         the server, in one command. Shown while the folder or a subfolder has
+                         unread mail; asks first when subfolders are included. -->
                     <Button Style="{StaticResource SubtleButton}"
                             Padding="8,5"
                             ToolTip="Mark all as read in this folder"
                             AutomationProperties.Name="Mark all messages in this folder as read"
                             Command="{Binding MarkFolderReadCommand}"
                             CommandParameter="{Binding SelectedFolder}"
-                            Visibility="{Binding SelectedFolder.HasUnread, Converter={StaticResource BoolVis}, FallbackValue=Collapsed}">
+                            Visibility="{Binding SelectedFolder.CanMarkAllRead, Converter={StaticResource BoolVis}, FallbackValue=Collapsed}">
                         <TextBlock Text="{StaticResource IconRead}" Style="{StaticResource IconGlyph}" />
                     </Button>
                     <!-- Delete all (P1-18): every email in the open folder to Trash after a

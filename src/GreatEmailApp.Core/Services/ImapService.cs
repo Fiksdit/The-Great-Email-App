@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp.Core/Services/ImapService.cs
-// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 22
+// Created: 2026-04-29 | Revised: 2027-01-01 | Rev: 23
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 23: the kept Gmail connection is free again at once, so a read right after another
+//         doesn't sign in anew (FIX-2027-01-01-001).
 // Rev 22: one signed-in Gmail connection is kept for new-mail checks, folders and emails (P1-17).
 // Rev 21: opening a folder or an email closes without waiting for the log-out (FIX-2026-12-31-004).
 // Rev 20: lists download each message's row once, then only ids and flags (FIX-2026-12-31-003).
@@ -132,6 +134,10 @@ public sealed class ImapService : IImapService
     /// <summary>A kept connection that doesn't open a folder in this time is taken for dead.</summary>
     private static readonly TimeSpan KeptAnswerLimit = TimeSpan.FromSeconds(12);
 
+    /// <summary>True when reads for this account reuse one signed-in connection (Gmail).</summary>
+    public static bool KeepsConnection(Account account) =>
+        account.ImapHost.EndsWith(".gmail.com", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Opens a folder read-only and runs <paramref name="read"/> on it. Gmail delays every
     /// command of a busy account, and signing in takes four, so its connection is kept and
@@ -140,7 +146,7 @@ public sealed class ImapService : IImapService
     private async Task<T> ReadFolderAsync<T>(Account account, string password, string folderFullPath,
         Func<IMailFolder, Task<T>> read, CancellationToken ct)
     {
-        string? key = account.ImapHost.EndsWith(".gmail.com", StringComparison.OrdinalIgnoreCase)
+        string? key = KeepsConnection(account)
             ? string.Join('\n', account.Id, account.ImapHost, account.ImapPort, account.Username, account.EmailAddress, account.AuthMethod, password)
             : null;
 
@@ -153,10 +159,13 @@ public sealed class ImapService : IImapService
                 {
                     limit.CancelAfter(KeptAnswerLimit);
                     folder = await kept.GetFolderAsync(folderFullPath, limit.Token);
+                    // Still open from last time: a folder that is opened anew reports the mail
+                    // that arrived meanwhile; one left open might not.
+                    if (folder.IsOpen) await folder.CloseAsync(false, limit.Token);
                     await folder.OpenAsync(FolderAccess.ReadOnly, limit.Token);
                 }
                 var result = await read(folder);
-                _ = KeepAsync(key, kept, folder);
+                _kept.Keep(key, kept);
                 return result;
             }
             catch (Exception ex)
@@ -178,27 +187,12 @@ public sealed class ImapService : IImapService
             if (key is not null)
             {
                 keeping = true;
-                _ = KeepAsync(key, client, folder);
+                _kept.Keep(key, client);
             }
             else await client.DisconnectAsync(false, ct); // the user is waiting: no log-out round trip
             return result;
         }
         finally { if (!keeping) client.Dispose(); }
-    }
-
-    /// <summary>
-    /// Closes the folder, then keeps the connection. A folder that is opened anew reports the
-    /// mail that arrived meanwhile; one left open might not. The caller doesn't wait for this.
-    /// </summary>
-    private async Task KeepAsync(string key, ImapClient client, IMailFolder folder)
-    {
-        try
-        {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await folder.CloseAsync(false, limit.Token).ConfigureAwait(false);
-            _kept.Keep(key, client);
-        }
-        catch (Exception) { client.Dispose(); } // the next read signs in again
     }
 
     /// <summary>Everything a mail-list row and the spam filter need, without the body.</summary>

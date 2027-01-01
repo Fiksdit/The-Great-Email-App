@@ -1,6 +1,7 @@
 // FILE: src/GreatEmailApp/ViewModels/FolderViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-30 | Rev: 8
+// Created: 2026-04-29 | Revised: 2027-01-01 | Rev: 9
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 9: CanMarkAllRead counts unread mail in subfolders, like the badge (FIX-2027-01-01-002).
 // Rev 8: CanRenameOrDelete — hides both menu items on Inbox, Sent, Trash, ... (P1-24).
 // Rev 7: UnreadSubfolders — which subfolders a collapsed badge is counting (FIX-2026-12-22-003).
 // Rev 6: ClearChildren — Empty Trash removes the caret at once (FIX-2026-12-21-005).
@@ -36,6 +37,8 @@ public partial class FolderViewModel : ObservableObject
     // false; flip it in Settings to see at-a-glance how much was caught.
     public bool HasUnread => Model.UnreadCount > 0
         && (Model.Special != SpecialFolder.Junk || (App.Settings?.ShowJunkUnreadBadge ?? false));
+    /// <summary>Unread mail here or in a subfolder: whatever the badge counts can be marked read.</summary>
+    public bool CanMarkAllRead => HasUnread || UnreadSubfolders().Any();
     public bool IsNested => Model.IsNested;
     public bool HasChildren => Children.Count > 0;
 
@@ -46,8 +49,7 @@ public partial class FolderViewModel : ObservableObject
     /// <summary>
     /// The sidebar chip: this folder's own unread, plus — while collapsed — the
     /// unread mail in its hidden subfolders, so filed mail can't hide. (Junk
-    /// subfolders count only when the Junk badge is turned on.) Actions such as
-    /// Mark all read still use <see cref="UnreadCount"/>, this folder alone.
+    /// subfolders count only when the Junk badge is turned on.)
     /// </summary>
     public int BadgeCount => IsExpanded || !HasChildren ? Model.UnreadCount : Model.UnreadCount + HiddenUnread(this);
 
@@ -108,6 +110,7 @@ public partial class FolderViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(UnreadCount));
         OnPropertyChanged(nameof(HasUnread));
+        OnPropertyChanged(nameof(CanMarkAllRead));
         OnPropertyChanged(nameof(BadgeCount));
         OnPropertyChanged(nameof(BadgeTooltip));
         Parent?.OnUnreadChanged();

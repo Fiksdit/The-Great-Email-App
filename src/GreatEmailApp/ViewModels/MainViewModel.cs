@@ -1,6 +1,8 @@
 // FILE: src/GreatEmailApp/ViewModels/MainViewModel.cs
-// Created: 2026-04-29 | Revised: 2026-12-31 | Rev: 34
+// Created: 2026-04-29 | Revised: 2027-01-01 | Rev: 35
 // Changed by: Claude Opus 5.6 on behalf of James Reed
+// Rev 35: a Gmail folder opened for the first time shows its newest emails first and the rest
+//         after (FIX-2027-01-01-001). Mark all as read covers subfolders (-002).
 // Rev 34: a folder that takes over 5 s to load is logged (FIX-2026-12-31-004).
 // Rev 33: Calendar panel (P2-18).
 // Rev 32: any open folder follows new mail, not just the Inbox; a folder or email that
@@ -216,6 +218,8 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>How many of a folder's newest messages the list loads (§14).</summary>
     private const int ListLimit = 200;
+    /// <summary>What a folder with no saved copy shows first, while the rest loads.</summary>
+    private const int FirstLook = 25;
     // "Looking for older …" while the server is asked, or why that failed.
     private bool _olderLoading;
     private string _olderProblem = "";
@@ -749,10 +753,11 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>A folder's newest mail, tried twice; a failure or a slow answer is logged.</summary>
-    private async Task<Result<List<Message>>> ListFolderAsync(Account account, string password, string path, CancellationToken ct)
+    private async Task<Result<List<Message>>> ListFolderAsync(Account account, string password, string path, CancellationToken ct,
+        int limit = ListLimit)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var res = await MailRetry.ReadAsync(t => _imap.ListMessagesAsync(account, password, path, ListLimit, t), ct);
+        var res = await MailRetry.ReadAsync(t => _imap.ListMessagesAsync(account, password, path, limit, t), ct);
         if (!ct.IsCancellationRequested && res.AsError is { } error)
             ActivityLog.Write("OPEN", $"{account.EmailAddress} {path}: failed after {sw.ElapsedMilliseconds} ms: {error}");
         else if (!ct.IsCancellationRequested && sw.ElapsedMilliseconds > 5000)
@@ -1376,13 +1381,28 @@ public partial class MainViewModel : ObservableObject
             StatusMessage = $"{folder.Name}: {cachedOk.Value.Count} cached, refreshing…";
         }
 
+        // No saved copy to show: most of the wait for 200 rows is their preview lines, so the
+        // newest few come first. Only where the connection is kept; elsewhere it costs a sign-in.
+        else if (!ct.IsCancellationRequested && ImapService.KeepsConnection(account)
+            && await ListFolderAsync(account, creds.Value.Password, folder.Model.FullPath, ct, FirstLook)
+                is Result<System.Collections.Generic.List<Message>>.Ok newest && !ct.IsCancellationRequested)
+        {
+            foreach (var m in ReadyToShow(newest.Value))
+                Messages.Add(new MessageViewModel(m));
+            MarkGroupTransitions();
+            StatusMessage = $"{folder.Name}: newest {newest.Value.Count}, loading the rest…";
+        }
+        if (ct.IsCancellationRequested) return;
+
         var res = await ListFolderAsync(account, creds.Value.Password, folder.Model.FullPath, ct);
         if (ct.IsCancellationRequested) return;
 
         if (res is Result<System.Collections.Generic.List<Message>>.Ok ok)
         {
             // Replace cached envelopes with the fresh server state. Clear first
-            // so we don't end up with duplicates from the cache pre-paint.
+            // so we don't end up with duplicates from the cache pre-paint. An email opened
+            // in the meantime stays open.
+            var opened = SelectedMessage?.Model.Id;
             Messages.Clear();
             var ready = ReadyToShow(ok.Value);
             foreach (var m in ready)
@@ -1405,7 +1425,8 @@ public partial class MainViewModel : ObservableObject
                     complete: listed.Count < 200);
             });
 
-            var first = Messages.FirstOrDefault();
+            var reopen = Messages.FirstOrDefault(m => opened is not null && m.Model.Id == opened);
+            var first = reopen ?? Messages.FirstOrDefault();
             if (first is not null)
                 await SelectMessageAsync(first);
 
@@ -1415,7 +1436,7 @@ public partial class MainViewModel : ObservableObject
             // resets scroll to top. WPF's ScrollViewer doesn't auto-rewind
             // when the underlying ObservableCollection is rebuilt; without
             // this nudge the user could click a folder and land mid-list.
-            FolderLoaded?.Invoke(this, EventArgs.Empty);
+            if (reopen is null) FolderLoaded?.Invoke(this, EventArgs.Empty);
         }
         else if (res is Result<System.Collections.Generic.List<Message>>.Fail f)
         {
@@ -2313,8 +2334,13 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task MarkFolderReadAsync(FolderViewModel? folder)
     {
-        if (folder is null || folder.UnreadCount == 0) return;
-        if (string.IsNullOrEmpty(folder.Model.FullPath)) return;
+        if (folder is null || string.IsNullOrEmpty(folder.Model.FullPath)) return;
+        var subfolders = folder.UnreadSubfolders().ToList();
+        if (folder.UnreadCount == 0 && subfolders.Count == 0)
+        {
+            StatusMessage = $"{folder.Name}: nothing unread.";
+            return;
+        }
 
         // 2026-12-04: one server command for the whole folder (SEARCH UNSEEN +
         // STORE \Seen) — was one connection per loaded message, which was slow
@@ -2324,24 +2350,47 @@ public partial class MainViewModel : ObservableObject
         var creds = _creds.Read(account.Id);
         if (creds is null) return;
 
-        StatusMessage = $"{folder.Name}: marking all as read…";
-        var res = await _imap.MarkAllSeenAsync(account, creds.Value.Password, folder.Model.FullPath);
-        if (res is Result<int>.Ok ok)
+        var targets = new List<FolderViewModel>();
+        if (folder.UnreadCount > 0) targets.Add(folder);
+        if (subfolders.Count > 0)
         {
-            foreach (var m in Messages.Where(m => m.Unread && m.Model.FolderId == folder.Model.FullPath).ToList())
+            // The badge counts subfolders too (FIX-2027-01-01-002). Their mail isn't on
+            // screen, so say which folders it is in before marking it.
+            const int shown = 12;
+            var names = string.Join("\n", subfolders.Take(shown).Select(f => "•  " + f.UnreadLinkText))
+                + (subfolders.Count > shown ? $"\n•  and {subfolders.Count - shown} more" : "");
+            bool own = targets.Count > 0;
+            var answer = MessageBox.Show(
+                (own ? $"Also mark the unread mail in these subfolders of \"{folder.Name}\" as read?\n\n{names}\n\nNo marks only \"{folder.Name}\" itself."
+                     : $"The unread mail is in these subfolders of \"{folder.Name}\". Mark it all as read?\n\n{names}"),
+                "Mark all as read", own ? MessageBoxButton.YesNoCancel : MessageBoxButton.OKCancel,
+                MessageBoxImage.Question, MessageBoxResult.Cancel);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer != MessageBoxResult.No) targets.AddRange(subfolders);
+        }
+
+        StatusMessage = $"{folder.Name}: marking all as read…";
+        int marked = 0;
+        foreach (var target in targets)
+        {
+            var path = target.Model.FullPath;
+            var res = await _imap.MarkAllSeenAsync(account, creds.Value.Password, path);
+            if (res is not Result<int>.Ok ok)
+            {
+                StatusMessage = $"Couldn't mark {target.Name} read: {res.AsError}";
+                return;
+            }
+            marked += ok.Value;
+            foreach (var m in Messages.Where(m => m.Unread && m.Model.AccountId == account.Id && m.Model.FolderId == path).ToList())
             {
                 m.Model.Unread = false;
                 m.OnReadStateChanged();
             }
-            folder.Model.UnreadCount = 0;
-            folder.OnUnreadChanged();
-            App.MarkedMail?.FolderRead(account.Id, folder.Model.FullPath);
-            StatusMessage = $"{folder.Name}: {ok.Value} message(s) marked read.";
+            target.Model.UnreadCount = 0;
+            target.OnUnreadChanged();
+            App.MarkedMail?.FolderRead(account.Id, path);
         }
-        else
-        {
-            StatusMessage = $"Couldn't mark {folder.Name} read: {res.AsError}";
-        }
+        StatusMessage = $"{folder.Name}: {marked} message(s) marked read.";
     }
 
     [RelayCommand]

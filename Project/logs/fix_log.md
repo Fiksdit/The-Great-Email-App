@@ -4,6 +4,54 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ---
 
+## FIX-2027-01-01-002 — No Mark all as read on a folder whose unread mail is in subfolders
+**Area:** FolderViewModel, MainViewModel.MarkFolderReadAsync, MailList / marking mail read
+**Status:** 🔧 Fixed 2027-01-01, not released; builds, not clicked through in the app
+**Priority:** P3
+
+**Symptom**
+- Owner: Gmail folders don't show Mark all as read, but Hotmail's do.
+
+**Root cause**
+- Not a Gmail difference. A collapsed folder's badge counts its subfolders (Business 4, Casino 3, both in subfolders), but the button and the right-click item looked only at the folder's own unread mail. The button was hidden and the menu item did nothing, without a word. The Hotmail folder's unread mail is its own.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- The button shows whenever the folder or a subfolder has unread mail. With unread subfolders it first asks, naming each one and its count; when the folder has its own unread mail too, No marks only that folder.
+- With nothing unread, the menu item says so.
+
+**Files changed**
+- `src/GreatEmailApp/ViewModels/FolderViewModel.cs`, `src/GreatEmailApp/ViewModels/MainViewModel.cs`, `src/GreatEmailApp/Controls/MailList.xaml`
+
+---
+
+## FIX-2027-01-01-001 — Gmail folders still took 5 to 7 seconds
+**Area:** ImapService, MainViewModel.SelectFolderAsync / opening a folder
+**Status:** 🔧 Fixed 2027-01-01, not released; timed on real Gmail (read-only), not clicked through in the app
+**Priority:** P2
+
+**Symptom**
+- Owner, on v0.20.1: "it is still slow on the folders". The log had Inbox 6.9 s, Casino 6.8 s, Business 6.6 s.
+
+**Root cause**
+- The preview lines: for 200 emails they take about 3 s of a 5 s load, and nothing showed until all 200 were in.
+- The kept connection was handed back only after its folder was closed in the background. A read right behind another (the open folder's refresh after each new-mail check) found none and signed in again.
+
+**Tried**
+- Nothing else; fixed on first attempt.
+
+**Fix**
+- A Gmail folder with no saved copy shows its newest 25 first and the rest after. An email opened meanwhile stays open.
+- The connection is handed back at once with its folder open; the next read closes that folder only if it wants the same one, so new mail is still seen.
+- Timed: newest 25 in 1.6 to 1.9 s (three folders), all 200 in 5.8 to 7.9 s, the same folder again 0.6 s, Inbox right after an Inbox read 0.6 s. The list is identical to a fresh sign-in's.
+
+**Files changed**
+- `src/GreatEmailApp.Core/Services/ImapService.cs`, `src/GreatEmailApp/ViewModels/MainViewModel.cs`
+
+---
+
 ## FIX-2026-12-31-004 — A Gmail folder opened for the first time stayed empty
 **Area:** MailRetry, ImapService / opening a folder or an email
 **Status:** ✅ Fixed 2026-12-31, v0.20.1; unit tests, and timed on real Gmail (read-only). The owner has not confirmed it in the app yet
