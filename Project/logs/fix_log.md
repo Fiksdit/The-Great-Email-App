@@ -6,7 +6,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2027-01-01-002 — No Mark all as read on a folder whose unread mail is in subfolders
 **Area:** FolderViewModel, MainViewModel.MarkFolderReadAsync, MailList / marking mail read
-**Status:** 🔧 Fixed 2027-01-01, not released; builds, not clicked through in the app
+**Status:** ✅ Fixed 2027-01-01, v0.20.2; builds, not clicked through in the app
 **Priority:** P3
 
 **Symptom**
@@ -29,7 +29,7 @@ Permanent record of bug-class changes per rulebook §16. Newest first.
 
 ## FIX-2027-01-01-001 — Gmail folders still took 5 to 7 seconds
 **Area:** ImapService, MainViewModel.SelectFolderAsync / opening a folder
-**Status:** 🔧 Fixed 2027-01-01, not released; timed on real Gmail (read-only), not clicked through in the app
+**Status:** ✅ Fixed 2027-01-01, v0.20.2; timed on real Gmail (read-only), not clicked through in the app
 **Priority:** P2
 
 **Symptom**

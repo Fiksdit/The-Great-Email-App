@@ -36,7 +36,7 @@ Add a line when James states a new preference; change one only when James change
 ### 2027-01-01 — Gmail folders: still slow, no Mark all as read
 > "so i updated my local version of the app, and it is still slow on the folders, don't know if we can do anything about those, but also i notice it doesn't show the mark all as read in the folders either yet hotmail does"
 
-- **Went to:** FIX-2027-01-01-001, -002. Not released yet.
+- **Went to:** FIX-2027-01-01-001, -002; v0.20.2.
 
 ### 2026-12-31 — Scan the spam filter, then publish
 > "alerts worked today too, so calendar seems to be working. go ahead and publish the changes after doing another scan of the spam filter and making any fixes necessary"

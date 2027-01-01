@@ -44,7 +44,7 @@ The one list of finished work that only James can check or do, and questions onl
 | 27 | Spam filter after the 12/31 scan (v0.20.0) | After a few days of mail, look at the Inbox and All Spam › TGEA, info@ included | Fewer pitches in the Inbox, and no customer emails in TGEA | FIX-2026-12-31-001, -002 | 2026-12-31 |
 | 28 | Gmail speed (v0.20.1) | Leave the app open for a few hours, then look at how fast new mail comes in on every account | fiksdit mail arrives within about a minute even if Gmail is slow, and Gmail's own checks drop back to a few seconds | FIX-2026-12-31-003 | 2026-12-31 |
 | 29 | Gmail folders (v0.20.1) | Open a few Gmail folders you haven't opened before, then some emails in them | The list appears in about 10 seconds or less the first time and at once after that; emails open in a second or two | FIX-2026-12-31-004, P1-17 | 2026-12-31 |
-| 30 | Gmail folders, second round (next release after v0.20.1) | 1) Open a few Gmail folders you haven't opened before. 2) Open Business or Casino, and click Mark all as read above the list | 1) The newest emails show in about 2 seconds, and the rest fill in a few seconds later. 2) It names the subfolders with unread mail and asks first; after Yes, the badge goes away | FIX-2027-01-01-001, -002 | 2027-01-01 |
+| 30 | Gmail folders, second round (v0.20.2) | 1) Open a few Gmail folders you haven't opened before. 2) Open Business or Casino, and click Mark all as read above the list | 1) The newest emails show in about 2 seconds, and the rest fill in a few seconds later. 2) It names the subfolders with unread mail and asks first; after Yes, the badge goes away | FIX-2027-01-01-001, -002 | 2027-01-01 |
 
 ---
 

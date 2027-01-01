@@ -267,6 +267,11 @@ Customer-readable release notes. Newest first. Surfaced in **Settings → About 
 
 > **Maintenance rule:** every release that ships a user-visible change adds a row here **before** the build is published. Pure internal refactors with no user impact may be omitted. Keep entries short, plain-English, and free of file paths or class names.
 
+### v0.20.2 — 2027-01-01
+**Fixed**
+- **Gmail folders show up sooner.** A folder you haven't opened before shows its newest emails first, usually in about 2 seconds, and fills in the rest after.
+- **Mark all as read covers subfolders.** The button now shows when the unread mail is in a subfolder. It lists those subfolders and asks first.
+
 ### v0.20.1 — 2026-12-31
 **Fixed**
 - **Gmail is fast again.** The app was downloading the same Gmail messages over and over, so Google slowed the account down. It now downloads each one once and stays signed in.
@@ -494,6 +499,7 @@ Internal milestone log — feature ships rolled into the master roadmap. The cus
 |----|---------|---------|-------|
 | P2-18 | Google Calendar side panel, reminder pop-ups, Remind me about this | 2026-12-31 (v0.20.0) | `8758a03`, `9cfbd94`, `40be5c5`. |
 | P1-16 (scan) | Two near-misses add up, own-domain phishing, "Hi ,", shared providers never "own", customers' own-device mail and GitHub spared | 2026-12-31 (v0.20.0) | FIX-2026-12-31-001, -002. |
+| P1-17 (Gmail) | New Gmail folders show their newest 25 first; Mark all as read covers subfolders | 2027-01-01 (v0.20.2) | FIX-2027-01-01-001, -002. `9bb9b68`. |
 | P1-17 (Gmail) | Gmail speed: rows downloaded once, accounts checked side by side, one connection kept signed in | 2026-12-31 (v0.20.1) | FIX-2026-12-31-003, -004. |
 | — | Emails no longer blank behind a stuck picture; open folders follow new mail; filed mail and spam stay out of the Inbox list; full-screen drag | 2026-12-30 (v0.19.2) | FIX-2026-12-30-006 to -010. `a0d908b`. |
 | P1-24 | No Delete or Rename on special folders | 2026-12-30 (v0.19.1) | `4499689`. |
